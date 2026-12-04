@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useApp } from '@/context/AppContext';
 import { CrossIcon } from '@/components/CrossIcon';
 import type { TabType } from '@/components/BottomNav';
-import { Bell, LogOut, Smartphone, MoreHorizontal, CalendarDays, ShieldCheck, ChevronRight } from 'lucide-react';
+import { Bell, LogOut, Smartphone, MoreHorizontal, ShieldCheck, ChevronRight } from 'lucide-react';
 import { uiError } from '@/lib/uiErrors';
 
 interface HeaderProps {
@@ -14,7 +14,7 @@ interface HeaderProps {
   activeTab: TabType;
   onReviewPending: () => void;
 }
-const titles: Record<TabType, string> = { followup: 'الافتقاد', attendance: 'الحضور', youth: 'المخدومون', schedule: 'جدول الخدمة', servants: 'إدارة الخدام' };
+const titles: Record<TabType, string> = { followup: 'الافتقاد', attendance: 'الحضور', youth: 'المخدومون', schedule: 'ترتيبات الخدمة', servants: 'إدارة الخدام' };
 
 export function Header({ onOpenNotifications, onOpenPwaGuide, onNavigate, activeTab, onReviewPending }: HeaderProps) {
   const { currentServant, status, isAdmin, signOut, pendingOperations } = useApp(s => ({
@@ -25,7 +25,7 @@ export function Header({ onOpenNotifications, onOpenPwaGuide, onNavigate, active
   const [busy, setBusy] = useState(false);
   const menu = useRef<HTMLDivElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
-  const secondary = activeTab === 'schedule' || activeTab === 'servants';
+  const secondary = activeTab === 'servants';
   useEffect(() => {
     if (!menuOpen) return;
     const outside = (event: PointerEvent) => { if (event.target instanceof Node && !menu.current?.contains(event.target)) setMenuOpen(false); };
@@ -45,12 +45,11 @@ export function Header({ onOpenNotifications, onOpenPwaGuide, onNavigate, active
     <div className="max-w-6xl mx-auto px-4 min-h-16 flex items-center justify-between gap-3">
       <div className="flex min-w-0 items-center gap-3">
         {secondary ? <button className="min-h-11 min-w-11 rounded-xl border border-slate-200 dark:border-slate-700 grid place-items-center" aria-label="العودة إلى الافتقاد" onClick={() => onNavigate('followup')}><ChevronRight className="h-5 w-5" /></button> : <CrossIcon className="w-7 h-7 shrink-0 text-sky-700 dark:text-sky-400" />}
-        <div className="min-w-0"><h1 className="text-base font-bold">{secondary ? titles[activeTab] : 'خدمة إعدادي'}</h1><p className="text-sm text-slate-600 dark:text-slate-300"><span>{currentServant?.name}</span><span className="mx-1" aria-hidden="true">·</span><span>{connection}</span></p></div>
+        <div className="min-w-0"><h1 className="text-base font-bold">{secondary || activeTab === 'schedule' ? titles[activeTab] : 'خدمة إعدادي'}</h1><p className="text-sm text-slate-600 dark:text-slate-300"><span>{currentServant?.name}</span><span className="mx-1" aria-hidden="true">·</span><span>{connection}</span></p></div>
       </div>
       <div ref={menu} className="relative shrink-0">
         <button ref={menuButton} className="min-h-11 min-w-11 grid place-items-center rounded-xl border border-slate-200 dark:border-slate-700" aria-label="المزيد" aria-controls="account-actions" aria-expanded={menuOpen} onClick={() => setMenuOpen(value => !value)}><MoreHorizontal className="w-5 h-5" /></button>
         {menuOpen && <div id="account-actions" className="absolute left-0 top-14 z-50 w-64 rounded-2xl border border-slate-200 bg-white p-2 shadow-lg dark:border-slate-700 dark:bg-slate-900" aria-label="إجراءات الحساب والخدمة">
-          <button className="menu-action" onClick={() => { setMenuOpen(false); onNavigate('schedule'); }}><CalendarDays className="w-5 h-5" />جدول الخدمة</button>
           {isAdmin && <button className="menu-action" onClick={() => { setMenuOpen(false); onNavigate('servants'); }}><ShieldCheck className="w-5 h-5" />الخدام وحسابات الدخول</button>}
           <button className="menu-action" onClick={() => { setMenuOpen(false); onOpenNotifications(); }}><Bell className="w-5 h-5" />اختبار إشعار الجهاز</button>
           <button className="menu-action" onClick={() => { setMenuOpen(false); onOpenPwaGuide(); }}><Smartphone className="w-5 h-5" />إضافة للشاشة الرئيسية</button>

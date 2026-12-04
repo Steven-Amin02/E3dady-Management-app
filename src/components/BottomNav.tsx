@@ -4,6 +4,7 @@ import { useApp } from '@/context/AppContext';
 import {
   HeartHandshake,
   CalendarCheck,
+  CalendarDays,
   Users,
   Check
 } from 'lucide-react';
@@ -38,13 +39,18 @@ export function BottomNav({ activeTab, onSelectTab }: BottomNavProps) {
       label: 'المخدومين',
       icon: Users,
     },
+    {
+      id: 'schedule' as TabType,
+      label: 'ترتيبات الخدمة',
+      icon: CalendarDays,
+    },
   ];
 
   return (
     <nav aria-label="التنقل الرئيسي" className="fixed bottom-0 left-0 right-0 z-40">
       {/* Frosted glass bar */}
       <div className="safe-bottom bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-700">
-        <div className="max-w-2xl mx-auto px-2 pt-1.5 flex items-center justify-around">
+        <div className="max-w-2xl mx-auto grid grid-cols-4 items-stretch px-2 pt-1">
           {navItems.map((item) => {
             const isActive = activeTab === item.id;
             const Icon = item.icon;
@@ -55,7 +61,7 @@ export function BottomNav({ activeTab, onSelectTab }: BottomNavProps) {
                 onClick={() => onSelectTab(item.id)}
                 aria-current={isActive ? 'page' : undefined}
                 aria-label={item.label}
-                className="relative flex min-h-12 min-w-20 flex-col items-center justify-center gap-1 px-3 py-1.5 rounded-xl transition-colors group"
+                className="relative flex min-h-14 min-w-0 flex-col items-center justify-center gap-0.5 px-1 py-1 rounded-xl transition-colors group"
               >
                 {/* Active pill background */}
                 {isActive && (
@@ -65,7 +71,7 @@ export function BottomNav({ activeTab, onSelectTab }: BottomNavProps) {
                 {/* Icon + badge wrapper */}
                 <div className="relative z-10">
                   <Icon
-                    className={`w-[22px] h-[22px] transition-all duration-200 ${
+                    className={`w-5 h-5 shrink-0 transition-all duration-200 ${
                       isActive
                         ? 'text-sky-600 dark:text-sky-400 stroke-[2.5px]'
                         : 'text-slate-600 dark:text-slate-300 stroke-2 group-hover:text-slate-800 dark:group-hover:text-slate-100'
@@ -87,7 +93,7 @@ export function BottomNav({ activeTab, onSelectTab }: BottomNavProps) {
 
                 {/* Label */}
                 <span
-                  className={`text-sm font-bold z-10 transition-colors font-tajawal ${
+                  className={`flex min-h-8 items-center justify-center text-center text-xs leading-4 sm:text-sm sm:leading-4 font-bold z-10 transition-colors font-tajawal ${
                     isActive
                       ? 'text-sky-600 dark:text-sky-400'
                       : 'text-slate-600 dark:text-slate-300'
