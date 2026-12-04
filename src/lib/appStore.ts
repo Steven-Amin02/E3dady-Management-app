@@ -1,6 +1,6 @@
 import type { Session } from '@supabase/supabase-js';
 import type { Attendance, AttendanceChange, AttendanceDraftChange, AttendanceStatus, DailyFollowUpTask, PastoralOutcomeCategory, Servant, ServiceSchedule, Youth, YouthWithDetails } from '@/types/database';
-import { supabase, isSupabaseConfigured } from '@/lib/supabase';
+import { supabase, isSupabaseConfigured, createRecoveryClient } from '@/lib/supabase';
 import { offlineStorage } from '@/lib/offlineStorage';
 import { errorMessage, operationKey, operationPrefix, type PendingOperation, replayOutbox } from '@/lib/outbox';
 import { emptySnapshot, fetchSnapshot, fetchAttendanceRange, requireClient, sendOperation, type Snapshot } from '@/lib/repository';
@@ -8,6 +8,11 @@ import { attendanceKey, applyAttendanceChanges, editDraft, indexAttendance, frid
 import { evaluateYouthPastoralRisk } from '@/lib/pastoralAnalytics';
 import { type DailyFollowUpCandidate, selectDailyFollowUpYouth } from '@/lib/followUpRotation';
 import { academicYearStart, dateDistance, dayOfWeek, precedingFriday, serviceDate, upcomingFriday, validDate } from '@/lib/serviceDate';
+import { recoveryLocation, passwordValidation, createRecoveryVerification, matchesRecovery, recoveryExpiredMessage } from '@/lib/authRecovery';
+
+// Register during module evaluation: waiting for React effects can miss the one-time SDK event.
+const recoveryVerification = createRecoveryVerification();
+supabase?.auth.onAuthStateChange((event, session) => { recoveryVerification.observe(event, session); });
 
 export type AttendanceDrafts = Record<string, Record<string, AttendanceDraftChange>>;
 interface AppData {
@@ -32,6 +37,10 @@ interface AppData {
   hasLegacyBackup: boolean;
   attendanceRange: { from: string; to: string };
   loadedSessionDates: string[];
+  passwordRecovery: boolean;
+  recoveryError: string | null;
+  recoveryUserId: string | null;
+  recoveryRevision: number;
 }
 
 export function createAppStore() {
@@ -42,6 +51,7 @@ export function createAppStore() {
     currentServant: null, isAdmin: false, servants: [], youth: [], attendance: [], schedules: [],
     today: '', lastFridayDate: '', nextFridayDate: '', dailyFollowUpYouth: null, pendingOperations: [], attendanceDrafts: {}, hasLegacyBackup: false,
     attendanceRange: { from: '', to: '' }, loadedSessionDates: [],
+    passwordRecovery: false, recoveryError: null, recoveryUserId: null, recoveryRevision: 0,
   };
   let refreshPromise: Promise<void> | null = null;
   let sessionRead: Promise<void> | null = null;
@@ -215,6 +225,44 @@ export function createAppStore() {
       });
       if (error) throw error;
     },
+    async updatePassword(password: string, confirmation: string) {
+      const invalid = passwordValidation(password, confirmation);
+      if (invalid) throw new Error(invalid);
+      const proof = recoveryVerification.current();
+      if (!data.passwordRecovery || !proof || data.recoveryUserId !== proof.userId) throw new Error(recoveryExpiredMessage);
+      const client = requireClient();
+      const { data: session, error: sessionError } = await client.auth.getSession();
+      if (sessionError) throw sessionError;
+      if (!matchesRecovery(proof, session.session) || recoveryVerification.current()?.revision !== proof.revision) throw new Error(recoveryExpiredMessage);
+      const recoveryClient = createRecoveryClient();
+      try {
+        // An isolated, non-persistent client cannot pick up another tab's replacement session.
+        const { data: bound, error: bindError } = await recoveryClient.auth.setSession({
+          access_token: session.session!.access_token, refresh_token: session.session!.refresh_token,
+        });
+        if (bindError) throw bindError;
+        if (!matchesRecovery(proof, bound.session)) throw new Error(recoveryExpiredMessage);
+        const { data: current, error: userError } = await recoveryClient.auth.getUser();
+        if (userError) throw userError;
+        if (current.user?.id !== proof.userId || recoveryVerification.current()?.revision !== proof.revision) throw new Error(recoveryExpiredMessage);
+        const { error } = await recoveryClient.auth.updateUser({ password });
+        if (error) throw error;
+        if (recoveryVerification.current()?.revision !== proof.revision || data.userId !== proof.userId) {
+          throw new Error('تم تغيير كلمة المرور للحساب المطلوب، لكن جلسة الدخول تغيّرت. افتح الحساب الصحيح للمتابعة.');
+        }
+      } finally { await recoveryClient.auth.dispose(); }
+    },
+    finishPasswordRecovery() {
+      recoveryVerification.clear();
+      set({ passwordRecovery: false, recoveryError: null, recoveryUserId: null });
+      if (typeof window !== 'undefined' && window.location) {
+        const url = new URL(window.location.href);
+        for (const key of ['auth', 'code', 'error', 'error_code', 'error_description']) url.searchParams.delete(key);
+        if (/error=|error_code=|access_token=|refresh_token=|type=recovery/.test(url.hash)) url.hash = '';
+        window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+        window.dispatchEvent(new Event('e3dady:navigation'));
+      }
+    },
     async signOut() {
       const userId = data.userId;
       if (data.pendingOperations.length || Object.values(data.attendanceDrafts).some(d => Object.keys(d).length)) throw new Error('احفظ أو ألغِ المسودات والمحاولات المعلقة قبل تسجيل الخروج.');
@@ -232,6 +280,33 @@ export function createAppStore() {
       const op = data.pendingOperations.find(op => op.id === id);
       if (!op || !op.blocked) throw new Error('انتظر انتهاء المزامنة قبل إلغاء المحاولة');
       await offlineStorage.remove(operationKey(op)); await readPending(userId); publish(); await refresh();
+    },
+    async reviewAttendanceOperation(id: string) {
+      await editQueue;
+      const { userId } = currentUser();
+      const operation = data.pendingOperations.find(op => op.id === id);
+      if (!operation || operation.kind !== 'attendance' || !operation.blocked) throw new Error('هذه العملية غير متاحة للمراجعة الآن.');
+      if (!navigator.onLine) throw new Error('اتصل بالإنترنت لتحميل السجل الحالي قبل مراجعة التعديلات.');
+      await refresh();
+      if (data.status !== 'online' || data.userId !== userId) throw new Error('تعذر تحميل السجل الحالي. التعديلات ما زالت محفوظة على الجهاز.');
+      // Preserve the original versions so changed server rows still require an explicit decision.
+      // Persist the copy before removing the blocked operation; an interruption cannot lose it.
+      const drafts = await offlineStorage.mutate<AttendanceDrafts, AttendanceDrafts>(`${userId}/drafts`, previous => {
+        const next = { ...previous };
+        for (const change of operation.changes) {
+          const current = indexAttendance(remote.attendance).byKey.get(attendanceKey(change.youth_id, change.session_date));
+          const session = { ...(next[change.session_date] ?? {}) };
+          if (!session[change.youth_id]) session[change.youth_id] = { ...change, base_status: current?.status ?? null };
+          next[change.session_date] = session;
+        }
+        return { value: next, result: next };
+      });
+      if (data.userId !== userId) return;
+      set({ attendanceDrafts: drafts });
+      await offlineStorage.remove(operationKey(operation));
+      await readPending(userId); publish();
+      broadcast?.postMessage({ type: 'refresh', userId });
+      return operation.changes[0]?.session_date;
     },
     editAttendance(date: string, edits: Record<string, AttendanceStatus | null>) {
       const { userId } = currentUser();
@@ -252,6 +327,18 @@ export function createAppStore() {
       const { userId } = currentUser();
       const drafts = await offlineStorage.mutate<AttendanceDrafts, AttendanceDrafts>(`${userId}/drafts`, previous => {
         const next = { ...previous }; delete next[date]; return { value: next, result: next };
+      });
+      if (data.userId === userId) set({ attendanceDrafts: drafts });
+      broadcast?.postMessage({ type: 'drafts', userId });
+    },
+    async discardDraftChanges(date: string, youthIds: string[]) {
+      await editQueue;
+      const { userId } = currentUser();
+      const drafts = await offlineStorage.mutate<AttendanceDrafts, AttendanceDrafts>(`${userId}/drafts`, previous => {
+        const session = { ...(previous?.[date] ?? {}) };
+        for (const id of youthIds) delete session[id];
+        const next = { ...previous, [date]: session };
+        return { value: next, result: next };
       });
       if (data.userId === userId) set({ attendanceDrafts: drafts });
       broadcast?.postMessage({ type: 'drafts', userId });
@@ -293,7 +380,7 @@ export function createAppStore() {
         if (!changes.length) return { value: previous ?? {}, result: null };
         for (const change of changes) {
           const existing = index.byKey.get(attendanceKey(change.youth_id, change.session_date));
-          if ((existing?.version ?? null) !== change.expected_version) throw new Error('تعارض: عدّل خادم آخر هذه البيانات. ألغِ مسودة الجلسة وحمّل أحدث سجل قبل المحاولة مجدداً.');
+          if ((existing?.version ?? null) !== change.expected_version) throw new Error('تعارض: عدّل خادم آخر بعض الحالات. راجع الصفوف المحددة؛ يمكنك إلغاء تعديلها فقط مع الاحتفاظ بباقي المسودة.');
         }
         const op: PendingOperation = { ...identity, id: crypto.randomUUID(), queuedAt: new Date().toISOString(), kind: 'attendance', changes, auditCategory, auditNotes };
         const drafts = { ...previous }; delete drafts[date];
@@ -317,6 +404,7 @@ export function createAppStore() {
       await flush();
       const failed = data.pendingOperations.find(op => op.kind === 'contact' && op.youthId === youthId && op.blocked);
       if (failed) throw new Error(failed.error);
+      return { cloudSynced: !data.pendingOperations.some(op => op.kind === 'contact' && op.youthId === youthId) };
     },
     addYouth: (value: Omit<Youth, 'id' | 'created_at'>) => confirmed(async () => {
       const { data: row, error } = await requireClient().from('youth').insert({ ...value, name: value.name.trim(), phone: value.phone.trim() }).select().single();
@@ -327,6 +415,11 @@ export function createAppStore() {
     }),
     deleteYouth: (id: string) => confirmed(async () => {
       const { error } = await requireClient().from('youth').update({ left_on: serviceDate() }).eq('id', id).select().single(); if (error) throw error;
+    }),
+    restoreYouth: (id: string) => confirmed(async () => {
+      if (!data.isAdmin) throw new Error('استعادة المخدوم متاحة لمسؤول الخدمة فقط.');
+      const { error } = await requireClient().from('youth').update({ left_on: null }).eq('id', id).select().single();
+      if (error) throw error;
     }),
     addSchedule: (value: Omit<ServiceSchedule, 'id' | 'created_at'>) => confirmed(async () => {
       const { data: row, error } = await requireClient().from('service_schedules').insert(value).select().single(); if (error) throw error; return row;
@@ -344,8 +437,21 @@ export function createAppStore() {
       const { error } = await requireClient().from('servants').update({ name: value.name, phone: value.phone, role: value.role }).eq('id', id).select().single(); if (error) throw error;
     }),
     deleteServant: (id: string) => confirmed(async () => {
+      const blockers = actions.getServantDeletionBlockers(id);
+      if (blockers.isCurrentUser) throw new Error('لا يمكنك حذف ملف الخادم الذي تستخدمه حالياً.');
+      if (blockers.lastAdmin) throw new Error('يجب الاحتفاظ بمسؤول واحد مرتبط بحساب على الأقل.');
+      if (blockers.followUps || blockers.tasks) throw new Error('لهذا الخادم سجل افتقاد محفوظ؛ احتفظ بملفه وأعد توزيع المخدومين بدلاً من حذفه.');
       const { error } = await requireClient().from('servants').delete().eq('id', id).select().single(); if (error) throw error;
     }),
+    getServantDeletionBlockers(id: string): { followUps: number; tasks: number; isCurrentUser: boolean; lastAdmin: boolean } {
+      const servant = data.servants.find(s => s.id === id);
+      return {
+        followUps: remote.followUpLogs.filter(log => log.servant_id === id).length,
+        tasks: remote.tasks.filter(task => task.servant_id === id).length,
+        isCurrentUser: data.currentServant?.id === id,
+        lastAdmin: servant?.role === 'admin' && !data.servants.some(s => s.id !== id && s.role === 'admin' && s.auth_user_id),
+      };
+    },
     getYouthWithDetails(youthItem: Youth): YouthWithDetails {
       const records = (indexAttendance(data.attendance).byYouth.get(youthItem.id) ?? []).filter(a => a.session_date >= academicYearStart(data.today) && a.session_date <= data.lastFridayDate);
       const risk = evaluateYouthPastoralRisk(youthItem, data.attendance, data.lastFridayDate);
@@ -376,14 +482,59 @@ export function createAppStore() {
         set({ hasLegacyBackup: (await offlineStorage.list('legacy/backup/')).length > 0 });
       })().catch(report);
       if (!supabase) { set({ isLoading: false, status: 'signed_out' }); return () => {}; }
+      if (typeof window !== 'undefined' && window.location) {
+        const recovery = recoveryLocation(window.location.search, window.location.hash);
+        if (recovery.requested) set({ passwordRecovery: true, recoveryError: recovery.error });
+      }
       let stopped = false;
-      const { data: auth } = supabase.auth.onAuthStateChange((_event, session) => {
+      let authEpoch = 0;
+      let recoveryTimer: ReturnType<typeof setTimeout> | undefined;
+      const showVerifiedRecovery = () => {
+        const proof = recoveryVerification.current();
+        if (!proof || stopped) return;
+        set({ passwordRecovery: true, recoveryError: null, recoveryUserId: proof.userId, recoveryRevision: proof.revision });
+        // This marker preserves only the UI destination. It never grants recovery permission.
+        if (typeof window !== 'undefined' && window.location) {
+          const url = new URL(window.location.href);
+          url.searchParams.set('auth', 'recovery');
+          window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+          window.dispatchEvent(new Event('e3dady:navigation'));
+        }
+      };
+      if (recoveryVerification.current()) showVerifiedRecovery();
+      const { data: auth } = supabase.auth.onAuthStateChange((event, session) => {
+        if (stopped) return;
+        authEpoch++;
+        const proof = recoveryVerification.current();
+        if (event === 'PASSWORD_RECOVERY' && matchesRecovery(proof, session)) showVerifiedRecovery();
+        else if (data.passwordRecovery && data.recoveryUserId && !matchesRecovery(proof, session)) {
+          set({ recoveryUserId: null, recoveryError: recoveryExpiredMessage });
+        }
         queueMicrotask(() => { if (!stopped) void sessionChanged(session); });
       });
-      void supabase.auth.getSession().then(({ data: authData, error }) => {
+      void (async () => {
+        // getSession() alone does not report callback errors and may return a previous user's session.
+        const initialized = await supabase.auth.initialize();
         if (stopped) return;
-        if (error) { report(error); set({ isLoading: false }); } else void sessionChanged(authData.session);
-      });
+        const sessionEpoch = authEpoch;
+        const { data: authData, error } = await supabase.auth.getSession();
+        if (stopped || sessionEpoch !== authEpoch) return;
+        if (error) {
+          report(error);
+          set({ isLoading: false, ...(data.passwordRecovery ? { recoveryUserId: null, recoveryError: recoveryExpiredMessage } : {}) });
+          return;
+        }
+        const verify = () => {
+          if (stopped || sessionEpoch !== authEpoch) return;
+          const proof = recoveryVerification.current();
+          if (matchesRecovery(proof, authData.session)) showVerifiedRecovery();
+          else if (data.passwordRecovery) set({ recoveryUserId: null, recoveryError: recoveryExpiredMessage });
+        };
+        // The SDK schedules PASSWORD_RECOVERY just after initialization resolves.
+        if (!initialized.error && data.passwordRecovery && !recoveryVerification.current()) recoveryTimer = setTimeout(verify, 0);
+        else verify();
+        void sessionChanged(authData.session);
+      })().catch(error => { if (!stopped) { report(error); set({ isLoading: false, ...(data.passwordRecovery ? { recoveryUserId: null, recoveryError: recoveryExpiredMessage } : {}) }); } });
       const reconnect = () => { void flush(); };
       const offline = () => set({ status: 'offline' });
       const resume = () => { if (document.visibilityState === 'visible') { publish(); void flush(); } };
@@ -408,7 +559,7 @@ export function createAppStore() {
         stopped = true; generation++; authIdentity = undefined; auth.subscription.unsubscribe();
         if (supabase) void supabase.removeChannel(channel);
         window.removeEventListener('online', reconnect); window.removeEventListener('offline', offline); document.removeEventListener('visibilitychange', resume);
-        clearInterval(timer); clearTimeout(updateTimer); broadcast?.close();
+        clearInterval(timer); clearTimeout(updateTimer); clearTimeout(recoveryTimer); broadcast?.close();
       };
     },
   };

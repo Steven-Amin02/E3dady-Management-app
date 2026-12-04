@@ -41,10 +41,10 @@ export function BottomNav({ activeTab, onSelectTab }: BottomNavProps) {
   ];
 
   return (
-    <nav className="fixed bottom-0 left-0 right-0 z-40 safe-bottom">
+    <nav aria-label="التنقل الرئيسي" className="fixed bottom-0 left-0 right-0 z-40">
       {/* Frosted glass bar */}
-      <div className="bg-white/90 dark:bg-slate-900/95 backdrop-blur-xl border-t border-slate-200/80 dark:border-slate-800/80 shadow-nav">
-        <div className="max-w-2xl mx-auto px-1 pt-1.5 pb-1 flex items-center justify-around">
+      <div className="safe-bottom bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-700">
+        <div className="max-w-2xl mx-auto px-2 pt-1.5 flex items-center justify-around">
           {navItems.map((item) => {
             const isActive = activeTab === item.id;
             const Icon = item.icon;
@@ -55,7 +55,7 @@ export function BottomNav({ activeTab, onSelectTab }: BottomNavProps) {
                 onClick={() => onSelectTab(item.id)}
                 aria-current={isActive ? 'page' : undefined}
                 aria-label={item.label}
-                className="relative flex flex-col items-center justify-center gap-0.5 px-2 py-1.5 rounded-2xl transition-all duration-200 min-w-[52px] group"
+                className="relative flex min-h-12 min-w-20 flex-col items-center justify-center gap-1 px-3 py-1.5 rounded-xl transition-colors group"
               >
                 {/* Active pill background */}
                 {isActive && (
@@ -68,7 +68,7 @@ export function BottomNav({ activeTab, onSelectTab }: BottomNavProps) {
                     className={`w-[22px] h-[22px] transition-all duration-200 ${
                       isActive
                         ? 'text-sky-600 dark:text-sky-400 stroke-[2.5px]'
-                        : 'text-slate-400 dark:text-slate-500 stroke-2 group-hover:text-slate-600 dark:group-hover:text-slate-300'
+                        : 'text-slate-600 dark:text-slate-300 stroke-2 group-hover:text-slate-800 dark:group-hover:text-slate-100'
                     }`}
                   />
 
@@ -87,10 +87,10 @@ export function BottomNav({ activeTab, onSelectTab }: BottomNavProps) {
 
                 {/* Label */}
                 <span
-                  className={`text-[10px] font-bold tracking-tight z-10 transition-colors duration-200 font-tajawal ${
+                  className={`text-sm font-bold z-10 transition-colors font-tajawal ${
                     isActive
                       ? 'text-sky-600 dark:text-sky-400'
-                      : 'text-slate-400 dark:text-slate-500'
+                      : 'text-slate-600 dark:text-slate-300'
                   }`}
                 >
                   {item.label}

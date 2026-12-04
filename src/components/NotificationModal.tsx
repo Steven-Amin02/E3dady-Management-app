@@ -20,6 +20,7 @@ export function NotificationModal({ isOpen, onClose }: NotificationModalProps) {
   );
   const [testSent, setTestSent] = useState(false);
   const [error, setError] = useState("");
+  const [sending, setSending] = useState(false);
   const absentYouth = getAbsentAssignedYouth(currentServant?.id);
   const nextYouth = absentYouth[0];
 
@@ -63,10 +64,12 @@ export function NotificationModal({ isOpen, onClose }: NotificationModalProps) {
       data: { url: "/?tab=followup", youthId: nextYouth?.id ?? null },
     };
 
+    setSending(true); setError("");
     try {
       if ("serviceWorker" in navigator) {
-        const registration = await navigator.serviceWorker.ready;
-        await registration.showNotification(title, options);
+        const registration = await navigator.serviceWorker.getRegistration();
+        if (registration?.active) await registration.showNotification(title, options);
+        else new Notification(title, options);
       } else {
         new Notification(title, options);
       }
@@ -76,11 +79,13 @@ export function NotificationModal({ isOpen, onClose }: NotificationModalProps) {
       setError(
         "تعذر إرسال الإشعار. تأكد من تثبيت التطبيق والسماح بإشعارات الجهاز.",
       );
+    } finally {
+      setSending(false);
     }
   };
 
   return (
-    <Portal>
+    <Portal onClose={onClose}>
       <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-sm overflow-y-auto animate-fade-in">
         <div className="bg-white dark:bg-slate-900 rounded-3xl max-w-md w-full border border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col my-auto max-h-[calc(100dvh-2rem)] overflow-hidden">
           <div className="flex items-center justify-between p-5 pb-3 border-b border-slate-100 dark:border-slate-800 shrink-0">
@@ -89,7 +94,7 @@ export function NotificationModal({ isOpen, onClose }: NotificationModalProps) {
                 <Bell className="w-4 h-4" />
               </div>
               <h3 className="text-base font-bold text-slate-900 dark:text-slate-100 font-cairo">
-                إشعارات وتذكيرات الافتقاد
+                اختبار إشعار الجهاز
               </h3>
             </div>
             <button
@@ -97,7 +102,7 @@ export function NotificationModal({ isOpen, onClose }: NotificationModalProps) {
               data-dialog-close
               aria-label="إغلاق تذكيرات الافتقاد"
               onClick={onClose}
-              className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-500 hover:bg-slate-200 transition-colors"
+              className="w-11 h-11 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 hover:bg-slate-200 transition-colors"
             >
               ✕
             </button>
@@ -127,28 +132,30 @@ export function NotificationModal({ isOpen, onClose }: NotificationModalProps) {
                 </span>
               </div>
 
-              <p className="text-xs text-slate-500 dark:text-slate-400 font-tajawal leading-relaxed">
-                يمكنك تفعيل إشعارات الجهاز لتذكيرك باسم شاب محدد يحتاج إلى
-                الاتصال به. الإرسال الحالي تجريبي أثناء فتح التطبيق.
+              <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                أرسل إشعاراً تجريبياً الآن للتأكد من إعدادات جهازك. لا توجد حالياً تذكيرات تلقائية أو مجدولة بعد إغلاق التطبيق.
               </p>
+              {permission === "denied" && <p className="text-sm text-rose-800 dark:text-rose-300">الإشعارات محظورة. افتح إعدادات هذا الموقع في المتصفح واسمح بالإشعارات، ثم أعد فتح هذه الشاشة.</p>}
 
               <div className="flex items-center gap-2 pt-1">
                 {permission !== "granted" ? (
                   <button
                     type="button"
+                    disabled={permission === "denied" || sending}
                     onClick={requestBrowserPermission}
-                    className="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition-all shadow-sm"
+                    className="btn-primary w-full"
                   >
                     تفعيل الإشعارات الآن
                   </button>
                 ) : (
                   <button
                     type="button"
+                    disabled={sending}
                     onClick={() => void sendTestNotification()}
-                    className="w-full py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition-all flex items-center justify-center gap-1.5 shadow-sm"
+                    className="btn-primary w-full"
                   >
                     <Send className="w-3.5 h-3.5" />
-                    <span>إرسال تذكير باسم شاب الآن</span>
+                    <span>{sending ? 'جارِ إرسال الاختبار…' : 'إرسال إشعار تجريبي الآن'}</span>
                   </button>
                 )}
               </div>

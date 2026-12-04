@@ -21,19 +21,22 @@ export function AdminAuditReasonModal({
   sessionDate,
   isSaving,
 }: AdminAuditReasonModalProps) {
-  const [selectedCategory, setSelectedCategory] = useState<AuditReasonCategory>('guardian_verified');
+  const [selectedCategory, setSelectedCategory] = useState<AuditReasonCategory | ''>('');
   const [notes, setNotes] = useState<string>('');
+  const [error, setError] = useState('');
 
   if (!isOpen) return null;
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
-    if (notes.trim().length < 3) return;
+    if (!selectedCategory) { setError('اختر سبب التعديل قبل الحفظ.'); return; }
+    if (notes.trim().length < 3) { setError('اكتب توضيحاً من ٣ أحرف على الأقل لتوثيق التعديل.'); return; }
+    setError('');
     onConfirm(selectedCategory, notes.trim());
   };
 
   return (
-    <Portal>
+    <Portal onClose={isSaving ? undefined : onClose}>
       <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/70 backdrop-blur-sm overflow-y-auto animate-fade-in">
         <div className="bg-white dark:bg-slate-900 rounded-3xl max-w-md w-full border border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col my-auto max-h-[calc(100dvh-2rem)] overflow-hidden">
           {/* Header */}
@@ -54,8 +57,11 @@ export function AdminAuditReasonModal({
 
           <button
             type="button"
+            data-dialog-close
+            aria-label="إغلاق توثيق التعديل"
+            disabled={isSaving}
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+            className="grid size-11 shrink-0 place-items-center rounded-lg text-slate-600 hover:text-slate-800 dark:text-slate-300 disabled:opacity-50"
           >
             <X className="w-5 h-5" />
           </button>
@@ -69,15 +75,15 @@ export function AdminAuditReasonModal({
               </p>
 
               {/* Reason categories */}
-              <div className="space-y-2">
-                <label className="text-xs font-bold text-slate-700 dark:text-slate-300 font-cairo block">
-                  سبب التعديل الاستثنائي:
-                </label>
+              <fieldset disabled={isSaving} className="space-y-2">
+                <legend className="text-sm font-bold text-slate-700 dark:text-slate-300 font-cairo block">
+                  سبب التعديل (مطلوب):
+                </legend>
                 <div className="space-y-1.5">
                   {AUDIT_REASON_OPTIONS.map((opt) => (
                     <label
                       key={opt.id}
-                      className={`flex items-center gap-2.5 p-2.5 rounded-xl border cursor-pointer text-xs transition-all ${
+                      className={`flex min-h-11 items-center gap-2.5 p-2.5 rounded-xl border cursor-pointer text-sm transition-all ${
                         selectedCategory === opt.id
                           ? 'bg-sky-50 dark:bg-sky-950/50 border-sky-400 dark:border-sky-700 text-sky-900 dark:text-sky-200 font-bold shadow-xs'
                           : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100'
@@ -86,6 +92,7 @@ export function AdminAuditReasonModal({
                       <input
                         type="radio"
                         name="audit_reason"
+                        required
                         checked={selectedCategory === opt.id}
                         onChange={() => setSelectedCategory(opt.id)}
                         className="accent-sky-600 w-4 h-4"
@@ -95,38 +102,44 @@ export function AdminAuditReasonModal({
                     </label>
                   ))}
                 </div>
-              </div>
+              </fieldset>
 
               {/* Notes textarea */}
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-slate-700 dark:text-slate-300 font-cairo flex items-center gap-1.5">
+                <label htmlFor="attendance-audit-notes" className="text-sm font-bold text-slate-700 dark:text-slate-300 font-cairo flex items-center gap-1.5">
                   <FileText className="w-3.5 h-3.5 text-slate-400" />
-                  <span>ملاحظات توضيحية إضافية (اختياري):</span>
+                  <span>توضيح التعديل (مطلوب):</span>
                 </label>
                 <textarea required minLength={3}
+                  id="attendance-audit-notes"
+                  aria-describedby="attendance-audit-help"
+                  disabled={isSaving}
                   rows={2}
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  placeholder="اكتب توضيحاً إضافياً إن لزم الأمر..."
-                  className="w-full bg-slate-50 dark:bg-slate-800 text-xs rounded-xl p-3 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-sky-500 font-tajawal resize-none"
+                  placeholder="ما الذي تغيّر، وكيف تحققت من صحة التعديل؟"
+                  className="w-full bg-slate-50 dark:bg-slate-800 text-sm rounded-xl p-3 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-sky-500 font-tajawal resize-none"
                 />
+                <p id="attendance-audit-help" className="text-xs text-slate-600 dark:text-slate-300">٣ أحرف على الأقل. سيظهر السبب والتوضيح مع اسمك في سجل التدقيق.</p>
               </div>
+              {error && <p role="alert" className="text-sm text-red-700 dark:text-red-300">{error}</p>}
             </div>
 
             {/* Action buttons */}
             <div className="flex items-center justify-end gap-2 p-4 pt-3 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 shrink-0">
               <button
                 type="button"
+                disabled={isSaving}
                 onClick={onClose}
-                className="px-4 py-2.5 rounded-xl text-xs font-bold font-cairo text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                className="min-h-11 px-4 py-2.5 rounded-xl text-sm font-bold font-cairo text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors disabled:opacity-50"
               >
                 إلغاء
               </button>
 
               <button
                 type="submit"
-                disabled={isSaving}
-                className="px-5 py-2.5 rounded-xl text-xs font-bold font-cairo text-white bg-sky-600 hover:bg-sky-700 shadow-md flex items-center gap-1.5 active:scale-95 transition-all"
+                disabled={isSaving || !selectedCategory || notes.trim().length < 3}
+                className="min-h-11 px-5 py-2.5 rounded-xl text-sm font-bold font-cairo text-white bg-sky-700 hover:bg-sky-800 shadow-md flex items-center gap-1.5 active:scale-95 transition-all disabled:opacity-50"
               >
                 <Check className="w-4 h-4" />
                 <span>{isSaving ? 'جارِ التوثيق والحفظ...' : 'تأكيد وحفظ السجل التاريخي'}</span>

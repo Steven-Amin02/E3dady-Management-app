@@ -31,3 +31,16 @@ if (isSupabaseConfigured) {
 }
 
 export const supabase = client;
+
+/** A password update must remain bound to the verified recovery session across tab changes. */
+export function createRecoveryClient(): SupabaseClient<Database> {
+  if (!isSupabaseConfigured) throw new Error('اتصال الخدمة غير مُعدّ.');
+  return createClient<Database>(rawUrl, rawKey, {
+    auth: {
+      storageKey: `e3dady-recovery-${crypto.randomUUID()}`,
+      persistSession: false,
+      autoRefreshToken: false,
+      detectSessionInUrl: false,
+    },
+  });
+}

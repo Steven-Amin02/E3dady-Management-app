@@ -91,7 +91,7 @@
 
   /* Better focus rings for accessibility */
   :focus-visible {
-    @apply outline-2 outline-offset-2 outline-ring rounded-sm;
+    @apply outline outline-2 outline-offset-2 outline-ring rounded-sm;
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -136,18 +136,28 @@
 /* ─── App Background Mesh ─────────────────────────── */
 .app-bg {
   background-color: hsl(220 25% 96%);
-  background-image:
-    radial-gradient(at 30% 0%, hsla(204, 80%, 90%, 0.55) 0px, transparent 55%),
-    radial-gradient(at 85% 10%, hsla(260, 70%, 92%, 0.35) 0px, transparent 45%),
-    radial-gradient(at 5% 80%, hsla(38, 80%, 92%, 0.30) 0px, transparent 45%);
 }
 
 .dark .app-bg {
   background-color: hsl(222 47% 6%);
-  background-image:
-    radial-gradient(at 30% 0%, hsla(204, 80%, 12%, 0.55) 0px, transparent 55%),
-    radial-gradient(at 85% 10%, hsla(260, 70%, 10%, 0.35) 0px, transparent 45%),
-    radial-gradient(at 5% 80%, hsla(38, 80%, 10%, 0.20) 0px, transparent 45%);
+}
+
+@layer components {
+  .btn-primary {
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-sky-800 px-4 py-2.5 text-sm font-bold text-white hover:bg-sky-900 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-secondary {
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-800 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800;
+  }
+  .form-control {
+    @apply w-full min-h-11 rounded-xl border border-slate-300 bg-white px-3 py-2 text-base text-slate-900 placeholder:text-slate-500 focus:border-sky-700 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-400;
+  }
+  .menu-action {
+    @apply flex min-h-11 w-full items-center gap-3 rounded-xl p-3 text-right text-sm hover:bg-slate-100 disabled:opacity-50 dark:hover:bg-slate-800;
+  }
+  .skip-link {
+    @apply fixed right-4 top-4 z-[100] -translate-y-24 rounded-xl bg-sky-900 px-4 py-3 font-bold text-white focus:translate-y-0;
+  }
 }
 
 /* ─── Card base style ─────────────────────────────── */

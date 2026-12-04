@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { Attendance } from '@/types/database';
 import { calculateMemberSparkline, MemberSparklineMetrics, SparklineSession } from '@/lib/pastoralAnalytics';
 import { Check, X, HelpCircle, Minus } from 'lucide-react';
@@ -27,6 +27,7 @@ export function MemberSparkline({
   className = '',
 }: MemberSparklineProps) {
   const [activeSession, setActiveSession] = useState<SparklineSession | null>(null);
+  const tooltipId = useId();
 
   const metrics: MemberSparklineMetrics = calculateMemberSparkline(
     youthId,
@@ -38,7 +39,7 @@ export function MemberSparkline({
   const getStatusColor = (status: SparklineSession['status']) => {
     switch (status) {
       case 'present':
-        return 'bg-emerald-500 text-white shadow-xs hover:bg-emerald-600 hover:ring-2 hover:ring-emerald-400/40';
+        return 'bg-emerald-700 text-white shadow-xs';
       case 'absent':
         return 'bg-rose-50 dark:bg-rose-950/40 border-2 border-rose-500 dark:border-rose-400 text-rose-600 hover:bg-rose-100 hover:ring-2 hover:ring-rose-400/40';
       case 'excused':
@@ -68,7 +69,7 @@ export function MemberSparkline({
       case 'present': return 'حاضر ✅';
       case 'absent': return 'غائب ❌';
       case 'excused': return 'معتذر 📋';
-      default: return 'غير مسجل ⚪';
+      default: return 'غير مسجل أو غير محمل ⚪';
     }
   };
 
@@ -76,7 +77,7 @@ export function MemberSparkline({
     <div className={`relative flex flex-col gap-1.5 ${className}`}>
       {/* ── Active Hover / Tap Tooltip Popover ── */}
       {activeSession && (
-        <div className="absolute -top-11 right-0 z-30 bg-slate-900 text-white text-[11px] font-tajawal px-2.5 py-1 rounded-xl shadow-xl flex items-center gap-2 pointer-events-none animate-fade-in border border-slate-700">
+        <div id={tooltipId} role="tooltip" className="absolute -top-11 right-0 z-30 bg-slate-900 text-white text-xs font-tajawal px-2.5 py-1 rounded-xl shadow-xl flex items-center gap-2 pointer-events-none animate-fade-in border border-slate-700">
           <span className="font-mono font-bold text-sky-300">{activeSession.date}</span>
           <span className="text-slate-400">•</span>
           <span className="font-bold">{getStatusLabelArabic(activeSession.status)}</span>
@@ -87,29 +88,35 @@ export function MemberSparkline({
       <div className="flex items-center gap-2 flex-wrap">
         {/* 12 Micro-blocks */}
         <div
-          className="flex items-center gap-1 bg-slate-100/80 dark:bg-slate-800/80 p-1 rounded-xl border border-slate-200/60 dark:border-slate-700/60"
+          className={`flex max-w-full items-center overflow-x-auto rounded-xl border border-slate-200/60 bg-slate-100/80 p-1 dark:border-slate-700/60 dark:bg-slate-800/80 ${compact ? 'gap-1' : 'gap-0'}`}
           dir="ltr"
+          aria-label={`الحضور خلال آخر ${windowSize} جمعة`}
         >
           {metrics.sessions.map((sess, idx) => {
             const isLatest = idx === metrics.sessions.length - 1;
+            const label = `${sess.date}: ${getStatusLabelArabic(sess.status)}`;
+            const block = <span aria-hidden="true" className={`relative flex shrink-0 items-center justify-center rounded-[5px] ${compact ? 'size-3.5' : 'size-5'} ${getStatusColor(sess.status)} ${isLatest ? 'ring-1 ring-sky-500 ring-offset-1 dark:ring-offset-slate-900' : ''}`}>{getStatusIcon(sess.status)}</span>;
+            if (compact) return <span key={sess.date} role="img" aria-label={label} title={label}>{block}</span>;
             return (
-              <div
-                key={sess.date + idx}
+              <button
+                type="button"
+                key={sess.date}
+                aria-label={label}
+                aria-describedby={activeSession?.date === sess.date ? tooltipId : undefined}
                 onMouseEnter={() => setActiveSession(sess)}
                 onMouseLeave={() => setActiveSession(null)}
+                onFocus={() => setActiveSession(sess)}
+                onBlur={() => setActiveSession(null)}
+                onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); setActiveSession(null); } }}
                 onClick={(e) => {
                   e.stopPropagation();
-                  setActiveSession(activeSession?.date === sess.date ? null : sess);
+                  setActiveSession(sess);
                 }}
-                title={`${sess.dayMonth}: ${getStatusLabelArabic(sess.status)}`}
-                className={`relative cursor-pointer transition-all duration-150 rounded-[5px] flex items-center justify-center select-none ${
-                  compact ? 'w-3.5 h-3.5' : 'w-4 h-4 sm:w-4.5 sm:h-4.5'
-                } ${getStatusColor(sess.status)} ${
-                  isLatest ? 'ring-1 ring-sky-500 ring-offset-1 dark:ring-offset-slate-900' : ''
-                }`}
+                title={label}
+                className="grid size-11 shrink-0 place-items-center rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700"
               >
-                {getStatusIcon(sess.status)}
-              </div>
+                {block}
+              </button>
             );
           })}
         </div>

@@ -3,13 +3,16 @@
 import { useState } from 'react';
 import dynamic from 'next/dynamic';
 import { SignIn } from '@/components/SignIn';
+import { ResetPassword } from '@/components/ResetPassword';
+import { useUrlState } from '@/lib/useUrlState';
+import { parseAppTab } from '@/lib/navigation';
 import { SyncStatus } from '@/components/SyncStatus';
 import { AppProvider, useApp } from '@/context/AppContext';
 import { Header } from '@/components/Header';
 import { CrossIcon } from '@/components/CrossIcon';
 import { BottomNav, TabType } from '@/components/BottomNav';
 import { DailyFollowUp } from '@/components/DailyFollowUp';
-const WeeklyAttendance = dynamic(() => import('@/components/WeeklyAttendance').then(m => m.WeeklyAttendance));
+const WeeklyAttendance = dynamic(() => import('@/components/SharedAttendanceTable').then(m => m.SharedAttendanceTable), { loading: () => <p role="status" className="p-4">جارِ فتح الحضور…</p> });
 const YouthDirectory = dynamic(() => import('@/components/YouthDirectory').then(m => m.YouthDirectory));
 const ServiceScheduleView = dynamic(() => import('@/components/ServiceScheduleView').then(m => m.ServiceScheduleView));
 const ServantsManager = dynamic(() => import('@/components/ServantsManager').then(m => m.ServantsManager));
@@ -17,10 +20,27 @@ const NotificationModal = dynamic(() => import('@/components/NotificationModal')
 const PwaGuideModal = dynamic(() => import('@/components/PwaGuideModal').then(m => m.PwaGuideModal));
 
 function MainApp() {
-  const { isLoading, currentServant } = useApp(s => ({ isLoading: s.isLoading, currentServant: s.currentServant }));
-  const [activeTab, setActiveTab] = useState<TabType>('followup');
+  const { isLoading, currentServant, passwordRecovery, attendanceDrafts, pendingOperations } = useApp(s => ({
+    isLoading: s.isLoading, currentServant: s.currentServant, passwordRecovery: s.passwordRecovery,
+    attendanceDrafts: s.attendanceDrafts, pendingOperations: s.pendingOperations,
+  }));
+  const [tabValue, setTabValue] = useUrlState('tab', 'followup', 'push');
+  const [attendanceDate, setAttendanceDate] = useUrlState('attendanceDate', '');
+  const [, setYouthId] = useUrlState('youthId', '');
+  const activeTab = parseAppTab(tabValue);
+  function setActiveTab(tab: TabType) { setTabValue(tab); }
+  function reviewPending() {
+    const pendingDate = pendingOperations.find(op => op.kind === 'attendance');
+    const draftDate = Object.keys(attendanceDrafts).find(date => Object.keys(attendanceDrafts[date]).length > 0);
+    if (pendingDate?.kind === 'attendance') setAttendanceDate(pendingDate.changes[0]?.session_date ?? '');
+    else if (draftDate) setAttendanceDate(draftDate);
+    setActiveTab('attendance');
+    requestAnimationFrame(() => document.getElementById('sync-status')?.scrollIntoView({ block: 'start' }));
+  }
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const [isPwaGuideOpen, setIsPwaGuideOpen] = useState(false);
+
+  if (passwordRecovery) return <ResetPassword />;
 
   if (isLoading) {
     return (
@@ -57,25 +77,29 @@ function MainApp() {
   if (!currentServant) return <SignIn />;
 
   return (
-    <div className="min-h-screen flex flex-col app-bg font-cairo selection:bg-sky-500 selection:text-white">
+    <div className="min-h-screen flex flex-col app-bg font-cairo selection:bg-sky-700 selection:text-white">
+      <a href="#main-content" className="skip-link">انتقل إلى المحتوى</a>
       {/* Sticky Top Header */}
       <Header
         onOpenNotifications={() => setIsNotificationsOpen(true)}
         onOpenPwaGuide={() => setIsPwaGuideOpen(true)}
         onNavigate={setActiveTab}
+        activeTab={activeTab}
+        onReviewPending={reviewPending}
       />
 
       {/* Main Content Area */}
-      <main className="flex-1 max-w-2xl w-full mx-auto px-3.5 sm:px-5 pt-4">
-        <SyncStatus />
-        <div key={activeTab} className="tab-content">
+      <main id="main-content" tabIndex={-1} className={`flex-1 w-full mx-auto px-3.5 sm:px-5 pt-4 ${activeTab === 'followup' ? 'max-w-2xl' : 'max-w-6xl'}`}>
+        <SyncStatus onReviewAttendance={date => { setAttendanceDate(date); setActiveTab('attendance'); }} />
+        <div className="tab-content">
           {activeTab === 'followup' && (
             <DailyFollowUp
               onOpenNotifications={() => setIsNotificationsOpen(true)}
               onNavigateAttendance={() => setActiveTab('attendance')}
+              onNavigateYouth={youthId => { setYouthId(youthId); setActiveTab('youth'); }}
             />
           )}
-          {activeTab === 'attendance' && <WeeklyAttendance />}
+          {activeTab === 'attendance' && <WeeklyAttendance date={attendanceDate || undefined} onDateChange={setAttendanceDate} />}
           {activeTab === 'youth' && <YouthDirectory />}
           {activeTab === 'schedule' && <ServiceScheduleView />}
           {activeTab === 'servants' && <ServantsManager />}

@@ -1,334 +1,143 @@
-"use client";
+﻿"use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useApp } from "@/context/AppContext";
-import {
-  formatDateArabic,
-  toLocalDateString,
-  schoolYearLabel,
-  formatEgyptianPhoneForWhatsApp,
-  getTimeBasedGreeting,
-} from "@/lib/utils";
-import { DailyFollowUpCandidate } from "@/lib/followUpRotation";
+import { formatDateArabic, schoolYearLabel } from "@/lib/utils";
+import { serviceDate } from "@/lib/serviceDate";
+import { followUpMessage, normalizeEgyptianMobile, type ContactAudience } from "@/lib/contactPresentation";
+import type { DailyFollowUpCandidate } from "@/lib/followUpRotation";
+import type { AttendanceStatus, PastoralOutcomeCategory, Youth } from "@/types/database";
 import { MemberSparkline } from "@/components/MemberSparkline";
 import { PastoralOutcomeModal } from "@/components/PastoralOutcomeModal";
-import {
-  PASTORAL_TRIAGE_CONFIG,
-  PASTORAL_OUTCOME_OPTIONS,
-} from "@/lib/pastoralAnalytics";
-import { PastoralOutcomeCategory } from "@/types/database";
-import {
-  Phone,
-  MessageCircle,
-  CheckCircle2,
-  Sparkles,
-  UserCheck,
-  FileCheck2,
-  Activity,
-  HeartHandshake,
-} from "lucide-react";
+import { PASTORAL_TRIAGE_CONFIG, PASTORAL_OUTCOME_OPTIONS } from "@/lib/pastoralAnalytics";
+import { Phone, MessageCircle, CheckCircle2, Sparkles, UserCheck, FileCheck2, HeartHandshake } from "lucide-react";
+
+interface YouthFollowUpActionsProps {
+  youth: Youth;
+  lastFridayDate?: string;
+  lastFridayStatus?: AttendanceStatus | "unrecorded";
+  alreadyContactedToday?: boolean;
+  onNavigateYouth?: (youthId: string) => void;
+  compact?: boolean;
+}
+
+/** Keep contact and result logging consistent from every member entry point. */
+export function YouthFollowUpActions({ youth, lastFridayDate, lastFridayStatus, alreadyContactedToday = false, onNavigateYouth, compact = false }: YouthFollowUpActionsProps) {
+  const { attendance, today, referenceFriday, pendingOperations, markYouthContacted, getYouthWithDetails, currentServant, isAdmin } = useApp(state => ({
+    attendance: state.attendance, today: state.today, referenceFriday: state.lastFridayDate,
+    pendingOperations: state.pendingOperations, markYouthContacted: state.markYouthContacted,
+    getYouthWithDetails: state.getYouthWithDetails, currentServant: state.currentServant, isAdmin: state.isAdmin,
+  }));
+  const id = useId();
+  const [selectedMethod, setSelectedMethod] = useState<"call" | "whatsapp">("call");
+  const [isOutcomeOpen, setIsOutcomeOpen] = useState(false);
+  const [audience, setAudience] = useState<ContactAudience>("youth");
+  const [editedMessage, setEditedMessage] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const [lastSave, setLastSave] = useState<{ cloudSynced: boolean; outcome: PastoralOutcomeCategory; date: string } | null>(null);
+  const date = lastFridayDate ?? referenceFriday;
+  const status = lastFridayStatus ?? attendance.find(row => row.youth_id === youth.id && row.session_date === date)?.status ?? "unrecorded";
+  const phone = normalizeEgyptianMobile(youth.phone);
+  const message = editedMessage ?? followUpMessage({ name: youth.name, lastFridayDate: date, lastFridayStatus: status, audience });
+  const pending = pendingOperations.find(operation => operation.kind === "contact" && operation.youthId === youth.id);
+  const contactedToday = alreadyContactedToday || Boolean(youth.last_contacted_at && serviceDate(new Date(youth.last_contacted_at)) === today);
+  const canLog = isAdmin || Boolean(currentServant && youth.assigned_servant_id === currentServant.id);
+  const outcome = pending?.kind === "contact" ? pending.outcome : lastSave?.outcome ?? getYouthWithDetails(youth).last_follow_up_outcome;
+  const outcomeInfo = PASTORAL_OUTCOME_OPTIONS.find(option => option.id === outcome);
+
+  const handleConfirm = async (category: PastoralOutcomeCategory, method: "call" | "whatsapp", notes: string) => {
+    setIsSaving(true);
+    try {
+      const result = await markYouthContacted(youth.id, method, notes, category);
+      setLastSave({ cloudSynced: result.cloudSynced, outcome: category, date: today });
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  return (
+    <div className="space-y-3">
+      {(pending || contactedToday || (lastSave?.cloudSynced && lastSave.date === today)) && (
+        <div role="status" className={`rounded-xl border p-3 text-sm ${pending ? "border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200" : "border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-200"}`}>
+          <p className="flex items-center gap-2 font-bold"><CheckCircle2 className="h-4 w-4 shrink-0" />{pending?.blocked ? "تعذر الحفظ السحابي؛ راجع المزامنة لمعالجة المحاولة." : pending ? "النتيجة محفوظة على هذا الجهاز وتنتظر المزامنة." : "تم حفظ نتيجة التواصل سحابياً اليوم."}</p>
+          {outcomeInfo && <p className="mt-1">النتيجة: {outcomeInfo.label}</p>}
+        </div>
+      )}
+      {!phone && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+          <p className="font-bold">{youth.phone.trim() ? "رقم الهاتف غير صحيح" : "رقم الهاتف غير متوفر"}</p>
+          <p className="mt-1">أضف رقم موبايل مصرياً صحيحاً لتفعيل الاتصال وواتساب.</p>
+          {onNavigateYouth ? <button type="button" className="mt-2 min-h-11 rounded-lg border border-amber-400 px-3 font-bold" onClick={() => onNavigateYouth(youth.id)}>تحديث بيانات التواصل</button> : <p className="mt-1">يمكن تحديث الرقم من دليل المخدومين أو طلبه من مسؤول الخدمة.</p>}
+        </div>
+      )}
+      {phone && (
+        <details className="rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700">
+          <summary className="min-h-8 cursor-pointer font-bold text-slate-700 dark:text-slate-200">معاينة وتعديل رسالة واتساب</summary>
+          <div className="mt-3 space-y-3">
+            <fieldset>
+              <legend className="mb-2 font-bold">صياغة الرسالة موجهة إلى</legend>
+              <div className="flex flex-wrap gap-2">
+                {([['youth', 'المخدوم'], ['guardian', 'ولي الأمر']] as const).map(([value, label]) => (
+                  <label key={value} className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-slate-200 px-3 dark:border-slate-700">
+                    <input type="radio" name={`${id}-audience`} value={value} checked={audience === value} onChange={() => { setAudience(value); setEditedMessage(null); }} />{label}
+                  </label>
+                ))}
+              </div>
+              <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-300">الاختيار يغيّر صياغة الرسالة فقط. ستُرسل إلى الرقم المسجل نفسه؛ تأكد من صاحبه قبل الإرسال.</p>
+            </fieldset>
+            <label htmlFor={`${id}-message`} className="block font-bold">نص الرسالة</label>
+            <textarea id={`${id}-message`} rows={5} value={message} onChange={event => setEditedMessage(event.target.value)} className="w-full rounded-xl border border-slate-300 bg-white p-3 text-sm leading-relaxed text-slate-900 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100" />
+            <p dir="ltr" className="font-mono text-sm text-slate-600 dark:text-slate-300">+{phone}</p>
+          </div>
+        </details>
+      )}
+      <div className="grid grid-cols-2 gap-2">
+        {phone ? <>
+          <a href={`https://wa.me/${phone}?text=${encodeURIComponent(message)}`} target="_blank" rel="noopener noreferrer" onClick={() => setSelectedMethod("whatsapp")} className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-emerald-700 px-3 py-3 text-sm font-bold text-white hover:bg-emerald-800"><MessageCircle className="h-4 w-4" />واتساب</a>
+          <a href={`tel:+${phone}`} onClick={() => setSelectedMethod("call")} className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-sky-700 px-3 py-3 text-sm font-bold text-white hover:bg-sky-800"><Phone className="h-4 w-4" />اتصال</a>
+        </> : <>
+          <button type="button" disabled className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-slate-100 px-3 py-3 text-sm font-bold text-slate-500 dark:bg-slate-800 dark:text-slate-400"><MessageCircle className="h-4 w-4" />واتساب</button>
+          <button type="button" disabled className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-slate-100 px-3 py-3 text-sm font-bold text-slate-500 dark:bg-slate-800 dark:text-slate-400"><Phone className="h-4 w-4" />اتصال</button>
+        </>}
+      </div>
+      {canLog ? <button type="button" disabled={isSaving || Boolean(pending)} onClick={() => setIsOutcomeOpen(true)} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-sky-300 bg-sky-50 px-3 py-3 text-sm font-bold text-sky-800 disabled:opacity-60 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-200"><FileCheck2 className="h-4 w-4" />{isSaving ? "جارٍ تسجيل النتيجة..." : pending ? "نتيجة التواصل تنتظر المزامنة" : "سجّل نتيجة التواصل بعد العودة"}</button> : <p className="text-sm text-slate-600 dark:text-slate-300">تسجيل النتيجة متاح للخادم المسؤول عن المخدوم ومسؤول الخدمة.</p>}
+      {!compact && <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">فتح الاتصال أو واتساب لا يسجل نتيجة تلقائياً. دوّن ما حدث بعد التواصل، حتى لو لم يتم الرد.</p>}
+      {isOutcomeOpen && <PastoralOutcomeModal key={youth.id + selectedMethod} isOpen onClose={() => setIsOutcomeOpen(false)} youth={youth} initialMethod={selectedMethod} onConfirm={handleConfirm} />}
+    </div>
+  );
+}
 
 interface DailySingleFollowUpCardProps {
   candidate: DailyFollowUpCandidate | null;
   onOpenSharedAttendance?: () => void;
+  onNavigateYouth?: (youthId: string) => void;
 }
 
-export function DailySingleFollowUpCard({
-  candidate,
-}: DailySingleFollowUpCardProps) {
-  const { attendance, markYouthContacted, getYouthWithDetails } = useApp(
-    (state) => ({
-      attendance: state.attendance,
-      markYouthContacted: state.markYouthContacted,
-      getYouthWithDetails: state.getYouthWithDetails,
-    }),
-  );
-  const [isMarkingDone, setIsMarkingDone] = useState(false);
-  const [isOutcomeModalOpen, setIsOutcomeModalOpen] = useState(false);
-  const [selectedMethod, setSelectedMethod] = useState<"call" | "whatsapp">(
-    "call",
-  );
-  const [loggedOutcome, setLoggedOutcome] =
-    useState<PastoralOutcomeCategory | null>(null);
-
-  if (!candidate) {
-    return (
-      <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 border border-slate-200 dark:border-slate-800 shadow-card text-center space-y-3">
-        <div className="w-14 h-14 mx-auto rounded-2xl bg-sky-50 dark:bg-sky-950/40 text-sky-600 dark:text-sky-400 flex items-center justify-center">
-          <UserCheck className="w-7 h-7" />
-        </div>
-        <h3 className="text-base font-bold text-slate-800 dark:text-slate-100 font-cairo">
-          لا يوجد شباب مسندين لك حالياً
-        </h3>
-        <p className="text-xs text-slate-500 dark:text-slate-400 max-w-xs mx-auto font-tajawal">
-          لم يتم تعيين مخدومين في قائمتك بعد. يمكنك توزيع المخدومين من شاشة دليل
-          المخدومين أو الخدام.
-        </p>
-      </div>
-    );
-  }
-
-  const {
-    youth,
-    lastFridayDate,
-    isAbsentLastFriday,
-    alreadyContactedToday,
-    selectionReason,
-    triageCategory,
-  } = candidate;
-
-  const triageMeta =
-    PASTORAL_TRIAGE_CONFIG[triageCategory] ||
-    PASTORAL_TRIAGE_CONFIG.regular_active;
-
-  // Clean Egyptian phone format
-  const cleanPhone = formatEgyptianPhoneForWhatsApp(youth.phone);
-
-  // Personalized Arabic WhatsApp message tailored to triage context
-  const formattedDate = formatDateArabic(lastFridayDate);
-  const timeGreeting = getTimeBasedGreeting();
-  let messageText = "";
-  if (triageCategory === "critical_dropout") {
-    messageText = `سلام ومحبة يا ${youth.name} الغالي ❤️🕊️\nوحشتنا جداً وكل الخدام بيسألوا عليك! مكانك فارق معانا جداً في اجتماع إعدادي بكنيستنا.\nحابب أطمن عليك وعلى صحتك ودراستك، ومستنيك الجمعة القادمة بكل محبة وفرح ✨✝️`;
-  } else if (triageCategory === "newcomer_risk") {
-    messageText = `${timeGreeting} يا ${youth.name} الحبيب 🌿✨\nفرحنا بوجودك جداً في اللقاءات السابقة، ووحشتنا الجمعة الماضية!\nمستنيينك الجمعة الجاية مجهزين فقرات ومسابقات مميزة علشانك ❤️🕊️`;
-  } else if (isAbsentLastFriday) {
-    messageText = `سلام ومحبة يا ${youth.name} الغالي ❤️🕊️\nوحشتنا الجمعة الماضية (${formattedDate}) في اجتماع إعدادي بكنيستنا!\nحابب أطمن عليك وعلى دراستك وأفكرك بميعادنا الجمعة القادمة، مستنيينك بكل فرح ✨✝️`;
-  } else {
-    messageText = `${timeGreeting} يا ${youth.name} الحبيب ❤️🕊️\nأخبارك إيه في دراستك وأيامك؟ حبيت أفتقدك وأطمن عليك وعلى أسرتك الكريمة.\nربنا معاك ويفرح قلبك دايماً، ومستنيك في ميعادنا الجمعة القادمة باجتماع إعدادي ✨✝️`;
-  }
-
-  const whatsAppUrl = cleanPhone
-    ? `https://wa.me/${cleanPhone}?text=${encodeURIComponent(messageText)}`
-    : "#";
-  const callUrl = youth.phone
-    ? `tel:${youth.phone.replace(/[^0-9+]/g, "")}`
-    : "#";
-
-  // schoolYearLabel imported from @/lib/utils
-
-  const handleOutcomeConfirm = async (
-    outcome: PastoralOutcomeCategory,
-    method: "call" | "whatsapp",
-    notes: string,
-  ) => {
-    setIsMarkingDone(true);
-    try {
-      await markYouthContacted(youth.id, method, notes, outcome);
-      setLoggedOutcome(outcome);
-    } finally {
-      setIsMarkingDone(false);
-    }
-  };
-
-  // Format last contacted date
-  let lastContactLabel = "لم يتم افتقاده من قبل";
-  if (youth.last_contacted_at) {
-    const contactDate = new Date(youth.last_contacted_at);
-    lastContactLabel = `آخر افتقاد: ${formatDateArabic(toLocalDateString(contactDate))}`;
-  }
-
-  const latestOutcome =
-    loggedOutcome ?? getYouthWithDetails(youth).last_follow_up_outcome;
-  const outcomeInfo = latestOutcome
-    ? PASTORAL_OUTCOME_OPTIONS.find((o) => o.id === latestOutcome)
-    : null;
-
+export function DailySingleFollowUpCard({ candidate, onNavigateYouth }: DailySingleFollowUpCardProps) {
+  const attendance = useApp(state => state.attendance);
+  if (!candidate) return <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-6 text-center dark:border-slate-800 dark:bg-slate-900"><UserCheck className="mx-auto h-8 w-8 text-sky-600" /><h3 className="text-lg font-bold">لا يوجد شباب مسندون لك حالياً</h3><p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">اطلب من مسؤول الخدمة تعيين مخدومين لك من دليل المخدومين أو الخدام.</p></div>;
+  const { youth, lastFridayDate, lastFridayStatus, alreadyContactedToday, selectionReason, triageCategory } = candidate;
+  const triage = PASTORAL_TRIAGE_CONFIG[triageCategory] || PASTORAL_TRIAGE_CONFIG.regular_active;
   return (
-    <div className="relative overflow-hidden rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 shadow-card transition-all duration-300">
-      {/* Top Gradient Banner / Accent Line */}
-      <div
-        className={`h-2.5 w-full ${
-          triageCategory === "critical_dropout"
-            ? "bg-gradient-to-r from-rose-600 via-rose-500 to-amber-500"
-            : triageCategory === "newcomer_risk"
-              ? "bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600"
-              : triageCategory === "fading_regular"
-                ? "bg-gradient-to-r from-yellow-500 via-amber-500 to-yellow-600"
-                : "bg-gradient-to-r from-sky-500 via-indigo-500 to-sky-600"
-        }`}
-      />
-
-      <div className="p-5 sm:p-6 space-y-4">
-        {/* Card Header & Badges */}
-        <div className="flex items-start justify-between gap-3">
-          <div className="space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold font-cairo bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border border-sky-200/60 dark:border-sky-800/60">
-                <Sparkles className="w-3.5 h-3.5 text-sky-500" />
-                شاب اليوم للافتقاد
-              </span>
-            </div>
-
-            <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-slate-50 font-cairo tracking-tight pt-1">
-              {youth.name}
-            </h2>
-          </div>
-
-          {/* School Year Pill */}
-          <span className="shrink-0 px-3 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-bold font-tajawal border border-slate-200/80 dark:border-slate-700/80">
-            {schoolYearLabel(youth.school_year)}
-          </span>
+    <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+      <div className="h-1.5 bg-sky-600" />
+      <div className="space-y-4 p-4 sm:p-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div><p className="mb-2 flex items-center gap-1.5 text-sm font-bold text-sky-700 dark:text-sky-300"><Sparkles className="h-4 w-4" />شاب اليوم للافتقاد</p><h2 className="text-2xl font-black text-slate-900 dark:text-slate-100">{youth.name}</h2></div>
+          <span className="rounded-lg bg-slate-100 px-3 py-2 text-sm font-bold dark:bg-slate-800">{schoolYearLabel(youth.school_year)}</span>
         </div>
-
-        <details className="rounded-2xl border border-slate-200/70 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-800/40">
-          <summary className="cursor-pointer text-sm font-bold text-slate-700 dark:text-slate-300">
-            عرض حضور الشاب
-          </summary>
-          <div className="mt-3 space-y-3">
-            {/* ── STAGE 3: 12-Week Longitudinal Micro-Sparkline Strip ── */}
-            <div className="rounded-2xl border border-slate-200/70 bg-white p-3 dark:border-slate-800 dark:bg-slate-900 space-y-1.5">
-              <div className="flex items-center justify-between text-xs font-bold font-cairo text-slate-600 dark:text-slate-300">
-                <span className="flex items-center gap-1.5">
-                  <Activity className="w-3.5 h-3.5 text-sky-500" />
-                  <span>شريط حضور آخر ١٢ أسبوع:</span>
-                </span>
-                <span className="text-[11px] text-slate-400 font-tajawal font-normal">
-                  أحدث جمعة في أقصى اليمين
-                </span>
-              </div>
-
-              <MemberSparkline
-                youthId={youth.id}
-                attendance={attendance}
-                windowSize={12}
-                referenceDateStr={lastFridayDate}
-                showConsistencyBadge={true}
-                showStreakBadge={true}
-              />
-            </div>
-
-            {/* ── Risk Reason & Pastoral Recommendation ── */}
-            <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 space-y-1.5 text-xs">
-              <div className="flex items-center justify-between">
-                <span className="text-slate-500 font-tajawal">
-                  سبب توجيه الافتقاد:
-                </span>
-                <span className="font-bold text-slate-800 dark:text-slate-200 font-cairo">
-                  {selectionReason}
-                </span>
-              </div>
-              <div className="pt-1 border-t border-slate-200/60 dark:border-slate-700/60 flex items-start gap-1.5 text-[11px] text-slate-600 dark:text-slate-400 font-tajawal leading-relaxed">
-                <HeartHandshake className="w-3.5 h-3.5 text-sky-500 shrink-0 mt-0.5" />
-                <span>نصيحة رعوية: {triageMeta.actionRecommendation}</span>
-              </div>
-            </div>
-
-            {/* Previous contact tag & phone */}
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400 px-1">
-              <div className="flex items-center gap-1.5 font-tajawal">
-                <span>{lastContactLabel}</span>
-              </div>
-              {youth.phone && (
-                <div
-                  className="font-mono text-xs font-semibold text-slate-700 dark:text-slate-300"
-                  dir="ltr"
-                >
-                  {youth.phone}
-                </div>
-              )}
-            </div>
+        <YouthFollowUpActions key={youth.id} youth={youth} lastFridayDate={lastFridayDate} lastFridayStatus={lastFridayStatus} alreadyContactedToday={alreadyContactedToday} onNavigateYouth={onNavigateYouth} />
+        <details className="rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-800/40">
+          <summary className="min-h-8 cursor-pointer text-sm font-bold text-slate-700 dark:text-slate-200">الحضور وسبب اختيار المخدوم</summary>
+          <div className="mt-3 space-y-3 text-sm leading-relaxed">
+            <p className="text-slate-600 dark:text-slate-300">آخر لقاء: {formatDateArabic(lastFridayDate)}</p>
+            <MemberSparkline youthId={youth.id} attendance={attendance} windowSize={12} referenceDateStr={lastFridayDate} showConsistencyBadge showStreakBadge />
+            <p><span className="font-bold">سبب الاختيار: </span>{selectionReason}</p>
+            <p className="flex items-start gap-2 text-slate-600 dark:text-slate-300"><HeartHandshake className="mt-1 h-4 w-4 shrink-0" />{triage.actionRecommendation}</p>
+            <p className="text-slate-600 dark:text-slate-300">{youth.last_contacted_at ? `آخر افتقاد: ${formatDateArabic(serviceDate(new Date(youth.last_contacted_at)))}` : "لم يتم افتقاده من قبل"}</p>
           </div>
         </details>
-
-        {/* ── Today Contact Completed Banner with Logged Outcome ── */}
-        {alreadyContactedToday && (
-          <div className="p-4 rounded-2xl bg-gradient-to-r from-emerald-500/10 via-emerald-500/5 to-transparent border border-emerald-500/20 text-emerald-800 dark:text-emerald-200 space-y-2">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-emerald-500 text-white flex items-center justify-center shrink-0 shadow-sm">
-                <CheckCircle2 className="w-6 h-6" />
-              </div>
-              <div className="space-y-0.5 flex-1">
-                <p className="text-xs font-bold font-cairo">
-                  تم تسجيل افتقاد اليوم؛ راجع حالة المزامنة لتأكيد الحفظ
-                  السحابي.
-                </p>
-                <p className="text-[11px] text-emerald-700/80 dark:text-emerald-300/80 font-tajawal">
-                  سيتغير شاب الافتقاد تلقائياً غداً وفقاً لدورية الرعاية وتصنيف
-                  المخاطر.
-                </p>
-              </div>
-            </div>
-
-            {outcomeInfo && (
-              <div className="flex items-center gap-2 pt-1 border-t border-emerald-500/20 text-xs">
-                <span className="font-tajawal text-slate-600 dark:text-slate-300">
-                  النتيجة الموثقة:
-                </span>
-                <span
-                  className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-xs font-bold font-cairo ${outcomeInfo.badgeBg}`}
-                >
-                  <span>{outcomeInfo.icon}</span>
-                  <span>{outcomeInfo.label}</span>
-                </span>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* ── Action Buttons ───────────────────────── */}
-        <div className="grid grid-cols-2 gap-3 pt-1">
-          {/* WhatsApp Direct */}
-          <a
-            href={whatsAppUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={`flex items-center justify-center gap-2 py-3 px-4 rounded-2xl font-bold font-cairo text-sm text-white shadow-sm transition-all duration-200 active:scale-95 ${
-              cleanPhone
-                ? "bg-emerald-700 hover:bg-emerald-800 hover:shadow-emerald-500/20"
-                : "bg-slate-300 dark:bg-slate-700 pointer-events-none"
-            }`}
-          >
-            <MessageCircle className="w-4 h-4 fill-white shrink-0" />
-            <span>واتساب</span>
-          </a>
-
-          {/* Call Direct */}
-          <a
-            href={callUrl}
-            className={`flex items-center justify-center gap-2 py-3 px-4 rounded-2xl font-bold font-cairo text-sm text-white shadow-sm transition-all duration-200 active:scale-95 ${
-              youth.phone
-                ? "bg-sky-700 hover:bg-sky-800 hover:shadow-sky-500/20"
-                : "bg-slate-300 dark:bg-slate-700 pointer-events-none"
-            }`}
-          >
-            <Phone className="w-4 h-4 shrink-0" />
-            <span>اتصال</span>
-          </a>
-        </div>
-
-        {/* ── STAGE 3: 1-Tap Pastoral Outcome Classification Button ──── */}
-        <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
-          <button
-            type="button"
-            disabled={isMarkingDone || alreadyContactedToday}
-            onClick={() => {
-              setSelectedMethod("call");
-              setIsOutcomeModalOpen(true);
-            }}
-            className="w-full py-2.5 px-4 rounded-xl border border-sky-300 dark:border-sky-800 bg-sky-50/70 dark:bg-sky-950/40 hover:bg-sky-100 dark:hover:bg-sky-900/50 text-sky-800 dark:text-sky-200 text-xs font-bold font-cairo flex items-center justify-center gap-2 transition-all active:scale-[0.99] shadow-xs"
-          >
-            <FileCheck2 className="w-4 h-4 text-sky-600 dark:text-sky-400" />
-            <span>
-              {isMarkingDone
-                ? "جارِ التوثيق..."
-                : "سجّل نتيجة التواصل بعد العودة"}
-            </span>
-          </button>
-        </div>
       </div>
-
-      {/* ── Pastoral Outcome Modal ── */}
-      {isOutcomeModalOpen && (
-        <PastoralOutcomeModal
-          key={youth.id + selectedMethod}
-          isOpen={isOutcomeModalOpen}
-          onClose={() => setIsOutcomeModalOpen(false)}
-          youth={youth}
-          initialMethod={selectedMethod}
-          onConfirm={handleOutcomeConfirm}
-        />
-      )}
-    </div>
+    </section>
   );
 }
