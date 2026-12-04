@@ -351,3 +351,51 @@ test('restoring archived youth enforces admin authorization before accessing the
     assert.equal(store.getSnapshot().youth.find(member => member.id === 'a').left_on, null);
   } finally { client.from = originalFrom; stop(); }
 });
+
+test('youth mutations save birthdates, preserve an omitted date and distinguish explicit clearing', async () => {
+  const { store, stop } = await start();
+  const originalFrom = client.from;
+  try {
+    server.youth[0].birth_date = '2012-02-29';
+    await store.getSnapshot().refresh();
+    const writes = [];
+    client.from = table => ({
+      update: value => ({ eq: (column, id) => ({ select: () => ({ single: async () => {
+        writes.push({ table, kind: 'update', value: { ...value }, column, id });
+        const definedValues = Object.fromEntries(Object.entries(value).filter(([, entry]) => entry !== undefined));
+        server.youth = server.youth.map(member => member.id === id ? { ...member, ...definedValues } : member);
+        return { data: server.youth.find(member => member.id === id), error: null };
+      } }) }) }),
+      insert: value => ({ select: () => ({ single: async () => {
+        writes.push({ table, kind: 'insert', value: { ...value } });
+        const added = { ...value, id: randomUUID(), created_at: new Date().toISOString() };
+        server.youth.push(added);
+        return { data: added, error: null };
+      } }) }),
+    });
+    await store.getSnapshot().updateYouth('a', { name: ' Renamed fixture ' });
+    assert.equal(writes[0].value.name, 'Renamed fixture');
+    assert.equal(Object.hasOwn(writes[0].value, 'birth_date'), false);
+    assert.equal(store.getSnapshot().youth.find(member => member.id === 'a').birth_date, '2012-02-29');
+
+    await store.getSnapshot().updateYouth('a', { birth_date: '2013-04-15' });
+    assert.equal(writes[1].value.birth_date, '2013-04-15');
+    assert.equal(store.getSnapshot().youth.find(member => member.id === 'a').birth_date, '2013-04-15');
+    await store.getSnapshot().updateYouth('a', { birth_date: undefined, notes: 'Date remains unchanged' });
+    assert.equal(Object.hasOwn(writes[2].value, 'birth_date'), false);
+    assert.equal(store.getSnapshot().youth.find(member => member.id === 'a').birth_date, '2013-04-15');
+    await store.getSnapshot().updateYouth('a', { birth_date: null });
+    assert.equal(writes[3].value.birth_date, null);
+    assert.equal(store.getSnapshot().youth.find(member => member.id === 'a').birth_date, null);
+
+    const profile = { name: ' Added fixture ', phone: '', school_year: '1st Prep', assigned_servant_id: null, notes: '' };
+    const withDate = await store.getSnapshot().addYouth({ ...profile, birth_date: '2014-05-20' });
+    assert.equal(withDate.birth_date, '2014-05-20');
+    assert.equal(writes[4].value.birth_date, '2014-05-20');
+    assert.equal(writes[4].value.name, 'Added fixture');
+    const withoutDate = await store.getSnapshot().addYouth(profile);
+    assert.equal(withoutDate.birth_date, null);
+    assert.equal(writes[5].value.birth_date, null);
+    assert.ok(writes.every(write => write.table === 'youth'));
+  } finally { client.from = originalFrom; stop(); }
+});

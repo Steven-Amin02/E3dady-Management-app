@@ -407,11 +407,13 @@ export function createAppStore() {
       return { cloudSynced: !data.pendingOperations.some(op => op.kind === 'contact' && op.youthId === youthId) };
     },
     addYouth: (value: Omit<Youth, 'id' | 'created_at'>) => confirmed(async () => {
-      const { data: row, error } = await requireClient().from('youth').insert({ ...value, name: value.name.trim(), phone: value.phone.trim() }).select().single();
+      const { data: row, error } = await requireClient().from('youth').insert({ ...value, birth_date: value.birth_date ?? null, name: value.name.trim(), phone: value.phone.trim() }).select().single();
       if (error) throw error; return row;
     }),
     updateYouth: (id: string, value: Partial<Youth>) => confirmed(async () => {
-      const { error } = await requireClient().from('youth').update({ name: value.name?.trim(), phone: value.phone?.trim(), school_year: value.school_year, assigned_servant_id: value.assigned_servant_id, notes: value.notes, joined_on: value.joined_on }).eq('id', id).select().single(); if (error) throw error;
+      const { error } = await requireClient().from('youth').update({ name: value.name?.trim(), phone: value.phone?.trim(), school_year: value.school_year, assigned_servant_id: value.assigned_servant_id, notes: value.notes, joined_on: value.joined_on,
+        ...(value.birth_date !== undefined ? { birth_date: value.birth_date } : {}),
+      }).eq('id', id).select().single(); if (error) throw error;
     }),
     deleteYouth: (id: string) => confirmed(async () => {
       const { error } = await requireClient().from('youth').update({ left_on: serviceDate() }).eq('id', id).select().single(); if (error) throw error;

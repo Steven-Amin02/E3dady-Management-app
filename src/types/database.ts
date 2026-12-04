@@ -33,6 +33,7 @@ export interface Youth {
   school_year: SchoolYear;
   assigned_servant_id: string | null;
   notes: string;
+  birth_date?: string | null;
   last_contacted_at?: string | null;
   created_at?: string;
   joined_on?: string | null;

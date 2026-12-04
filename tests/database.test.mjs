@@ -5,6 +5,7 @@ import { before, after, test } from 'node:test';
 import { PGlite } from '@electric-sql/pglite';
 
 const migration = await readFile(new URL('../supabase/migrations/20261028_security_and_reliability.sql', import.meta.url), 'utf8');
+const birthdateMigration = await readFile(new URL('../supabase/migrations/20261205_youth_birthdates.sql', import.meta.url), 'utf8');
 const ids = {
   admin: '10000000-0000-0000-0000-000000000001', servant: '10000000-0000-0000-0000-000000000002',
   other: '10000000-0000-0000-0000-000000000003', unlinked: '10000000-0000-0000-0000-000000000004',
@@ -19,6 +20,9 @@ GRANT USAGE ON SCHEMA auth TO anon,authenticated; GRANT EXECUTE ON FUNCTION auth
 let db, date;
 async function migrate(database) {
   try { await database.exec(migration); } catch (error) { throw new Error(`Migration failed (${error.code}): ${error.message}`); }
+}
+async function migrateBirthdates(database) {
+  await database.exec(birthdateMigration);
 }
 async function asUser(role, user, action) {
   await db.exec(`SET ROLE ${role}`);
@@ -40,6 +44,7 @@ before(async () => {
   await db.query('UPDATE public.servants SET auth_user_id=$1 WHERE id=$2', [ids.admin, ids.adminServant]);
   await db.query("INSERT INTO public.servants(id,name,phone,role,auth_user_id) VALUES($1,'Synthetic servant','','servant',$2),($3,'Other servant','','servant',$4)", [ids.servantRow, ids.servant, ids.otherServant, ids.other]);
   await db.query("INSERT INTO public.youth(id,name,phone,school_year,assigned_servant_id,joined_on) VALUES($1,'Synthetic youth','','1st Prep',$2,NULL),($3,'Other youth','','2nd Prep',$4,NULL)", [ids.youth, ids.servantRow, ids.otherYouth, ids.otherServant]);
+  await migrateBirthdates(db);
   date = (await db.query("SELECT (((now() AT TIME ZONE 'Africa/Cairo')::date - 14) - ((extract(dow FROM (now() AT TIME ZONE 'Africa/Cairo')::date)::integer + 2) % 7))::text AS date")).rows[0].date;
 });
 after(async () => { await db?.close(); });
@@ -164,7 +169,11 @@ test('reapplying migration removes old permissive policies while preserving data
 });
 test('migration also bootstraps a fresh database', async () => {
   const fresh = await PGlite.create();
-  try { await fresh.exec(authSchema); await migrate(fresh); assert.equal((await fresh.query('SELECT * FROM public.youth')).rows.length, 0); }
+  try {
+    await fresh.exec(authSchema); await migrate(fresh); await migrateBirthdates(fresh);
+    assert.equal((await fresh.query('SELECT * FROM public.youth')).rows.length, 0);
+    assert.equal((await fresh.query("SELECT data_type FROM information_schema.columns WHERE table_schema='public' AND table_name='youth' AND column_name='birth_date'")).rows[0].data_type, 'date');
+  }
   finally { await fresh.close(); }
 });
 test('schedules require a Friday and reject duplicate sessions', async () => {
@@ -189,4 +198,74 @@ test('annual promotion is admin-only, idempotent, and retains historical school 
   assert.equal((await db.query('SELECT school_year FROM public.youth WHERE id=$1', [ids.youth])).rows[0].school_year, '2nd Prep');
   assert.equal((await db.query('SELECT school_year FROM public.youth_school_years WHERE youth_id=$1 AND academic_year_start=$2', [ids.youth, previous])).rows[0].school_year, '1st Prep');
   assert.equal((await db.query('SELECT left_on::text FROM public.youth WHERE id=$1', [graduate])).rows[0].left_on, year);
+});
+
+test('birthdate migration adds an optional date without inventing existing profile dates', async () => {
+  // The earlier security-reapplication test intentionally resets later column grants.
+  await migrateBirthdates(db);
+  const column = (await db.query("SELECT data_type,is_nullable,column_default FROM information_schema.columns WHERE table_schema='public' AND table_name='youth' AND column_name='birth_date'")).rows[0];
+  assert.deepEqual(column, { data_type: 'date', is_nullable: 'YES', column_default: null });
+  const existing = await db.query('SELECT id,birth_date FROM public.youth WHERE id IN ($1,$2) ORDER BY id', [ids.youth, ids.otherYouth]);
+  assert.equal(existing.rows.length, 2);
+  assert.ok(existing.rows.every(row => row.birth_date === null));
+});
+
+test('linked servants can create, edit and clear birthdates without wider privileged writes', async () => {
+  const addedId = randomUUID();
+  try {
+    await asUser('authenticated', ids.servant, async () => {
+      await db.query("INSERT INTO public.youth(id,name,phone,school_year,birth_date) VALUES($1,'Birthday fixture','','1st Prep','2012-02-29')", [addedId]);
+      assert.equal((await db.query('SELECT birth_date::text FROM public.youth WHERE id=$1', [addedId])).rows[0].birth_date, '2012-02-29');
+      await db.query("UPDATE public.youth SET birth_date='2013-04-15' WHERE id=$1", [addedId]);
+      assert.equal((await db.query('SELECT birth_date::text FROM public.youth WHERE id=$1', [addedId])).rows[0].birth_date, '2013-04-15');
+      await assert.rejects(db.query('UPDATE public.youth SET birth_date=NULL,last_contacted_at=now() WHERE id=$1', [addedId]), error => error.code === '42501');
+      await assert.rejects(db.query('UPDATE public.servants SET auth_user_id=$1 WHERE id=$2', [ids.servant, ids.adminServant]), error => error.code === '42501');
+      await db.query('UPDATE public.youth SET birth_date=NULL WHERE id=$1', [addedId]);
+      assert.equal((await db.query('SELECT birth_date FROM public.youth WHERE id=$1', [addedId])).rows[0].birth_date, null);
+    });
+  } finally { await db.query('DELETE FROM public.youth WHERE id=$1', [addedId]); }
+});
+
+test('birthdates reject future dates against Cairo today regardless of session timezone', async () => {
+  const today = (await db.query("SELECT (now() AT TIME ZONE 'Africa/Cairo')::date::text AS today")).rows[0].today;
+  try {
+    for (const zone of ['Pacific/Kiritimati', 'Pacific/Honolulu']) {
+      await db.query("SELECT set_config('TimeZone',$1,false)", [zone]);
+      await asUser('authenticated', ids.servant, async () => {
+        await db.query('UPDATE public.youth SET birth_date=$1 WHERE id=$2', [today, ids.otherYouth]);
+        assert.equal((await db.query('SELECT birth_date::text FROM public.youth WHERE id=$1', [ids.otherYouth])).rows[0].birth_date, today);
+        await assert.rejects(db.query('UPDATE public.youth SET birth_date=$1::date+1 WHERE id=$2', [today, ids.otherYouth]), error => error.code === '23514' && error.constraint === 'youth_birth_date_not_future');
+        await assert.rejects(db.query("INSERT INTO public.youth(name,phone,school_year,birth_date) VALUES('Future fixture','','1st Prep',$1::date+1)", [today]), error => error.code === '23514');
+      });
+    }
+  } finally {
+    await db.exec("SET TIME ZONE 'UTC'");
+    await db.query('UPDATE public.youth SET birth_date=NULL WHERE id=$1', [ids.otherYouth]);
+  }
+});
+
+test('birthdate column grants preserve anonymous and unlinked account restrictions', async () => {
+  await asUser('anon', null, async () => {
+    await assert.rejects(db.query('SELECT birth_date FROM public.youth'), error => error.code === '42501');
+    await assert.rejects(db.query("INSERT INTO public.youth(name,phone,school_year,birth_date) VALUES('Anon fixture','','1st Prep','2012-01-01')"), error => error.code === '42501');
+  });
+  await asUser('authenticated', ids.unlinked, async () => {
+    await assert.rejects(db.query("INSERT INTO public.youth(name,phone,school_year,birth_date) VALUES('Unlinked fixture','','1st Prep','2012-01-01')"), error => error.code === '42501');
+    assert.equal((await db.query("UPDATE public.youth SET birth_date='2012-01-01' WHERE id=$1 RETURNING id", [ids.otherYouth])).rows.length, 0);
+  });
+});
+
+test('birthdate upgrade can follow security reapplication repeatedly without losing records or column permissions', async () => {
+  await db.query("UPDATE public.youth SET birth_date='2012-02-29' WHERE id=$1", [ids.otherYouth]);
+  const before = (await db.query('SELECT id,name,birth_date::text FROM public.youth ORDER BY id')).rows;
+  const beforeLogs = (await db.query('SELECT count(*)::integer AS count FROM public.follow_up_logs')).rows[0].count;
+  await migrate(db);
+  await migrateBirthdates(db);
+  await migrateBirthdates(db);
+  assert.deepEqual((await db.query('SELECT id,name,birth_date::text FROM public.youth ORDER BY id')).rows, before);
+  assert.equal((await db.query('SELECT count(*)::integer AS count FROM public.follow_up_logs')).rows[0].count, beforeLogs);
+  await asUser('authenticated', ids.servant, async () => {
+    await db.query('UPDATE public.youth SET birth_date=NULL WHERE id=$1', [ids.otherYouth]);
+    await assert.rejects(db.query('UPDATE public.youth SET last_contacted_at=now() WHERE id=$1', [ids.otherYouth]), error => error.code === '42501');
+  });
 });

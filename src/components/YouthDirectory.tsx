@@ -1,13 +1,14 @@
 'use client';
 import { useMutationFeedback } from '@/lib/useMutationFeedback';
 
-import { useEffect, useState, useMemo, type FormEvent } from 'react';
+import { useEffect, useState, useMemo, useRef, type FormEvent } from 'react';
 import { useApp } from '@/context/AppContext';
 import { YouthFollowUpActions } from '@/components/DailySingleFollowUpCard';
 import { isValidEgyptianMobile, normalizeEgyptianMobile } from '@/lib/contactPresentation';
 import { useUrlState } from '@/lib/useUrlState';
 import { useUnsavedChanges } from '@/lib/useUnsavedChanges';
 import { validDate } from '@/lib/serviceDate';
+import { birthDateError, formatBirthDate } from '@/lib/birthdate';
 import { normalizeArabic } from '@/lib/arabicUtils';
 import { SchoolYear, Youth } from '@/types/database';
 import {
@@ -54,6 +55,7 @@ export function YouthDirectory() {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [dirty, setDirty] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const birthDateInput = useRef<HTMLInputElement>(null);
   useUnsavedChanges((isModalOpen && dirty) || isPending);
   const closeForm = () => { if (isPending) return; if (dirty) setConfirmDiscard(true); else setIsModalOpen(false); };
 
@@ -65,6 +67,7 @@ export function YouthDirectory() {
     assigned_servant_id: '',
     notes: '',
     joined_on: '',
+    birth_date: '',
   });
 
   const openAddModal = () => {
@@ -77,6 +80,7 @@ export function YouthDirectory() {
       assigned_servant_id: '',
       notes: '',
       joined_on: today,
+      birth_date: '',
     });
     setIsModalOpen(true);
   };
@@ -91,6 +95,7 @@ export function YouthDirectory() {
       assigned_servant_id: item.assigned_servant_id || '',
       notes: item.notes || '',
       joined_on: item.joined_on || '',
+      birth_date: item.birth_date || '',
     });
     setIsModalOpen(true);
   };
@@ -101,6 +106,10 @@ export function YouthDirectory() {
     if (!formData.name.trim()) errors.name = 'اكتب اسم المخدوم.';
     if (formData.phone.trim() && !isValidEgyptianMobile(formData.phone)) errors.phone = 'اكتب رقم موبايل مصري صحيحاً مثل 01012345678 أو +201012345678، أو اتركه فارغاً إذا كان غير متوفر.';
     if (formData.joined_on && !validDate(formData.joined_on)) errors.joined_on = 'اختر تاريخ انضمام صحيحاً أو اتركه فارغاً.';
+    const invalidBirthDate = birthDateInput.current?.validity.badInput
+      ? 'أكمل تاريخ الميلاد أو امسحه بالكامل إذا كان غير معروف.'
+      : birthDateError(formData.birth_date, today);
+    if (invalidBirthDate) errors.birth_date = invalidBirthDate;
     setFieldErrors(errors);
     if (Object.keys(errors).length) {
       document.getElementById(`youth-${Object.keys(errors)[0]}`)?.focus();
@@ -118,6 +127,7 @@ export function YouthDirectory() {
         assigned_servant_id: formData.assigned_servant_id || null,
         notes: formData.notes,
         joined_on: formData.joined_on || null,
+        birth_date: formData.birth_date || null,
       });
     } else {
       await addYouth({
@@ -127,6 +137,7 @@ export function YouthDirectory() {
         assigned_servant_id: formData.assigned_servant_id || null,
         notes: formData.notes,
         joined_on: formData.joined_on || null,
+        birth_date: formData.birth_date || null,
       });
     }
 
@@ -329,6 +340,10 @@ export function YouthDirectory() {
                   </span>
                 </div>
 
+                <p className="mt-3 px-1 text-sm text-slate-600 dark:text-slate-300">
+                  تاريخ الميلاد: {member.birth_date ? <time dateTime={member.birth_date}>{formatBirthDate(member.birth_date)}</time> : 'غير مسجل'}
+                </p>
+
                 {/* Pastoral Notes */}
                 {member.notes && (
                   <p className="mt-2 text-sm text-slate-500 dark:text-slate-400 font-tajawal line-clamp-2 px-1">
@@ -399,6 +414,16 @@ export function YouthDirectory() {
                     />
                     <p id="youth-phone-help" className="mt-1 text-sm text-slate-600 dark:text-slate-300">اتركه فارغاً إذا كان غير متوفر. يمكن تسجيل رقم ولي الأمر المستخدم للتواصل.</p>
                     {fieldErrors.phone && <p id="youth-phone-error" role="alert" className="mt-1 text-sm text-red-700 dark:text-red-300">{fieldErrors.phone}</p>}
+                  </div>
+
+                  <div>
+                    <label htmlFor="youth-birth_date" className="mb-1 block text-sm font-bold text-slate-700 dark:text-slate-300">تاريخ الميلاد (اختياري)</label>
+                    <input ref={birthDateInput} id="youth-birth_date" name="birth_date" type="date" autoComplete="bday" max={today} disabled={isPending}
+                      value={formData.birth_date} onChange={e => { setFormData({ ...formData, birth_date: e.target.value }); setFieldErrors(previous => ({ ...previous, birth_date: '' })); }}
+                      aria-invalid={!!fieldErrors.birth_date} aria-describedby={`youth-birth_date-help${fieldErrors.birth_date ? ' youth-birth_date-error' : ''}`}
+                      className="form-control" />
+                    <p id="youth-birth_date-help" className="mt-1 text-sm text-slate-600 dark:text-slate-300">اتركه فارغاً إذا كان غير معروف. يمكنك إضافته أو تصحيحه لاحقاً.</p>
+                    {fieldErrors.birth_date && <p id="youth-birth_date-error" role="alert" className="mt-1 text-sm text-red-700 dark:text-red-300">{fieldErrors.birth_date}</p>}
                   </div>
 
                   <label className="block text-sm">تاريخ الانضمام (اتركه فارغاً إذا كان غير معروف)
