@@ -14,7 +14,7 @@ interface HeaderProps {
   activeTab: TabType;
   onReviewPending: () => void;
 }
-const titles: Record<TabType, string> = { followup: 'الافتقاد', attendance: 'الحضور', youth: 'المخدومون', schedule: 'ترتيبات الخدمة', servants: 'إدارة الخدام' };
+const titles: Record<TabType, string> = { followup: 'الافتقاد', attendance: 'الحضور', youth: 'المخدومون', schedule: 'ترتيبات الخدمة', birthdays: 'أعياد الميلاد', servants: 'إدارة الخدام' };
 
 export function Header({ onOpenNotifications, onOpenPwaGuide, onNavigate, activeTab, onReviewPending }: HeaderProps) {
   const { currentServant, status, isAdmin, signOut, pendingOperations } = useApp(s => ({
@@ -45,7 +45,7 @@ export function Header({ onOpenNotifications, onOpenPwaGuide, onNavigate, active
     <div className="max-w-6xl mx-auto px-4 min-h-16 flex items-center justify-between gap-3">
       <div className="flex min-w-0 items-center gap-3">
         {secondary ? <button className="min-h-11 min-w-11 rounded-xl border border-slate-200 dark:border-slate-700 grid place-items-center" aria-label="العودة إلى الافتقاد" onClick={() => onNavigate('followup')}><ChevronRight className="h-5 w-5" /></button> : <CrossIcon className="w-7 h-7 shrink-0 text-sky-700 dark:text-sky-400" />}
-        <div className="min-w-0"><h1 className="text-base font-bold">{secondary || activeTab === 'schedule' ? titles[activeTab] : 'خدمة إعدادي'}</h1><p className="text-sm text-slate-600 dark:text-slate-300"><span>{currentServant?.name}</span><span className="mx-1" aria-hidden="true">·</span><span>{connection}</span></p></div>
+        <div className="min-w-0"><h1 className="text-base font-bold">{secondary || activeTab === 'schedule' || activeTab === 'birthdays' ? titles[activeTab] : 'خدمة إعدادي'}</h1><p className="text-sm text-slate-600 dark:text-slate-300"><span>{currentServant?.name}</span><span className="mx-1" aria-hidden="true">·</span><span>{connection}</span></p></div>
       </div>
       <div ref={menu} className="relative shrink-0">
         <button ref={menuButton} className="min-h-11 min-w-11 grid place-items-center rounded-xl border border-slate-200 dark:border-slate-700" aria-label="المزيد" aria-controls="account-actions" aria-expanded={menuOpen} onClick={() => setMenuOpen(value => !value)}><MoreHorizontal className="w-5 h-5" /></button>

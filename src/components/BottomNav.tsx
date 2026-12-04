@@ -5,11 +5,12 @@ import {
   HeartHandshake,
   CalendarCheck,
   CalendarDays,
+  Cake,
   Users,
   Check
 } from 'lucide-react';
 
-export type TabType = 'followup' | 'attendance' | 'youth' | 'schedule' | 'servants';
+export type TabType = 'followup' | 'attendance' | 'youth' | 'schedule' | 'birthdays' | 'servants';
 
 interface BottomNavProps {
   activeTab: TabType;
@@ -44,13 +45,18 @@ export function BottomNav({ activeTab, onSelectTab }: BottomNavProps) {
       label: 'ترتيبات الخدمة',
       icon: CalendarDays,
     },
+    {
+      id: 'birthdays' as TabType,
+      label: 'أعياد الميلاد',
+      icon: Cake,
+    },
   ];
 
   return (
     <nav aria-label="التنقل الرئيسي" className="fixed bottom-0 left-0 right-0 z-40">
       {/* Frosted glass bar */}
       <div className="safe-bottom bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-700">
-        <div className="max-w-2xl mx-auto grid grid-cols-4 items-stretch px-2 pt-1">
+        <div className="max-w-2xl mx-auto grid grid-cols-5 items-stretch px-2 pt-1">
           {navItems.map((item) => {
             const isActive = activeTab === item.id;
             const Icon = item.icon;
@@ -93,7 +99,7 @@ export function BottomNav({ activeTab, onSelectTab }: BottomNavProps) {
 
                 {/* Label */}
                 <span
-                  className={`flex min-h-8 items-center justify-center text-center text-xs leading-4 sm:text-sm sm:leading-4 font-bold z-10 transition-colors font-tajawal ${
+                  className={`flex min-h-8 min-w-0 w-full items-center justify-center break-words text-center text-xs leading-4 sm:text-sm sm:leading-4 font-bold z-10 transition-colors font-tajawal ${
                     isActive
                       ? 'text-sky-600 dark:text-sky-400'
                       : 'text-slate-600 dark:text-slate-300'

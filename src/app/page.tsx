@@ -15,6 +15,7 @@ import { DailyFollowUp } from '@/components/DailyFollowUp';
 const WeeklyAttendance = dynamic(() => import('@/components/SharedAttendanceTable').then(m => m.SharedAttendanceTable), { loading: () => <p role="status" className="p-4">جارِ فتح الحضور…</p> });
 const YouthDirectory = dynamic(() => import('@/components/YouthDirectory').then(m => m.YouthDirectory));
 const ServiceScheduleView = dynamic(() => import('@/components/ServiceScheduleView').then(m => m.ServiceScheduleView));
+const Birthdays = dynamic(() => import('@/components/Birthdays').then(m => m.Birthdays), { loading: () => <p role="status" className="p-4">جارِ فتح أعياد الميلاد…</p> });
 const ServantsManager = dynamic(() => import('@/components/ServantsManager').then(m => m.ServantsManager));
 const NotificationModal = dynamic(() => import('@/components/NotificationModal').then(m => m.NotificationModal));
 const PwaGuideModal = dynamic(() => import('@/components/PwaGuideModal').then(m => m.PwaGuideModal));
@@ -27,8 +28,22 @@ function MainApp() {
   const [tabValue, setTabValue] = useUrlState('tab', 'followup', 'push');
   const [attendanceDate, setAttendanceDate] = useUrlState('attendanceDate', '');
   const [, setYouthId] = useUrlState('youthId', '');
+  const [, setDirectoryView] = useUrlState('directoryView', 'active');
+  const [, setDirectorySearch] = useUrlState('directorySearch', '');
+  const [, setDirectoryYear] = useUrlState('directoryYear', 'all');
+  const [, setDirectoryServant] = useUrlState('directoryServant', 'all');
+  const [, setDirectoryNeeds] = useUrlState('directoryNeeds', 'all');
   const activeTab = parseAppTab(tabValue);
   function setActiveTab(tab: TabType) { setTabValue(tab); }
+  function openBirthdayDirectory() {
+    setYouthId('');
+    setDirectoryView('active');
+    setDirectorySearch('');
+    setDirectoryYear('all');
+    setDirectoryServant('all');
+    setDirectoryNeeds('all');
+    setActiveTab('youth');
+  }
   function reviewPending() {
     const pendingDate = pendingOperations.find(op => op.kind === 'attendance');
     const draftDate = Object.keys(attendanceDrafts).find(date => Object.keys(attendanceDrafts[date]).length > 0);
@@ -102,6 +117,7 @@ function MainApp() {
           {activeTab === 'attendance' && <WeeklyAttendance date={attendanceDate || undefined} onDateChange={setAttendanceDate} />}
           {activeTab === 'youth' && <YouthDirectory />}
           {activeTab === 'schedule' && <ServiceScheduleView />}
+          {activeTab === 'birthdays' && <Birthdays onOpenYouth={youthId => { setYouthId(youthId); setActiveTab('youth'); }} onOpenDirectory={openBirthdayDirectory} />}
           {activeTab === 'servants' && <ServantsManager />}
         </div>
       </main>
