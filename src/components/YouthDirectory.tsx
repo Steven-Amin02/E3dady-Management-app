@@ -6,6 +6,7 @@ import { useApp } from '@/context/AppContext';
 import { YouthFollowUpActions } from '@/components/DailySingleFollowUpCard';
 import { isValidEgyptianMobile, normalizeEgyptianMobile } from '@/lib/contactPresentation';
 import { useUrlState } from '@/lib/useUrlState';
+import { useUnsavedChanges } from '@/lib/useUnsavedChanges';
 import { validDate } from '@/lib/serviceDate';
 import { normalizeArabic } from '@/lib/arabicUtils';
 import { SchoolYear, Youth } from '@/types/database';
@@ -53,6 +54,7 @@ export function YouthDirectory() {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [dirty, setDirty] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
+  useUnsavedChanges((isModalOpen && dirty) || isPending);
   const closeForm = () => { if (isPending) return; if (dirty) setConfirmDiscard(true); else setIsModalOpen(false); };
 
   // Form state

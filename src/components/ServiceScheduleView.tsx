@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { Portal } from '@/components/Portal';
 import { addDays, dayOfWeek, validDate } from '@/lib/serviceDate';
+import { useUnsavedChanges } from '@/lib/useUnsavedChanges';
 
 export function ServiceScheduleView() {
   const { run, isPending, error, dismiss } = useMutationFeedback();
@@ -35,6 +36,7 @@ export function ServiceScheduleView() {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [dirty, setDirty] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
+  useUnsavedChanges((isModalOpen && dirty) || isPending);
   const closeForm = () => { if (isPending) return; if (dirty) setConfirmDiscard(true); else setIsModalOpen(false); };
 
   const [formData, setFormData] = useState({

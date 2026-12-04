@@ -218,7 +218,7 @@ export function SharedAttendanceTable({ initialDate, date: controlledDate, onDat
         {draftCount > 0 && <div className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950/50 dark:text-amber-100"><p>المسودة محفوظة على الجهاز وتبقى عند التنقل. لم تُرسل هذه التعديلات بعد.</p><button className="mt-1 min-h-11 underline" disabled={saving} onClick={() => { if (window.confirm('إلغاء جميع تعديلات مسودة هذه الجلسة وتحميل أحدث البيانات؟')) void discardDraft(date).then(() => ensureSession(date)).catch(e => setError(errorMessage(e))); }}>إلغاء مسودة الجلسة كاملة</button></div>}
       </div>
     </details>
-    <div className="pointer-events-none fixed inset-x-0 z-30" style={{ bottom: 'calc(5rem + env(safe-area-inset-bottom))' }}>
+    {(draftCount > 0 || pending) && <div className="pointer-events-none fixed inset-x-0 z-30" style={{ bottom: 'calc(5rem + env(safe-area-inset-bottom))' }}>
       <div className="mx-auto max-w-6xl px-3.5 sm:px-5">
         <div className="pointer-events-auto flex items-center justify-between gap-3 rounded-2xl border border-sky-200 bg-white/95 p-3 text-sm text-slate-800 shadow-lg backdrop-blur dark:border-sky-800 dark:bg-slate-900/95 dark:text-slate-100">
           <div className="min-w-0"><strong>{draftCount ? `${draftCount} تعديلات لم تُرسل` : pending ? 'بانتظار تأكيد الحفظ' : 'لا توجد تعديلات جديدة'}</strong><p className="mt-1 text-xs text-slate-600 dark:text-slate-300">{formatDateArabic(date)}{draftCount > 0 ? ' · مسودة على الجهاز' : ''}</p></div>
@@ -226,6 +226,7 @@ export function SharedAttendanceTable({ initialDate, date: controlledDate, onDat
         </div>
       </div>
     </div>
+    }
     {auditOpen && <AdminAuditReasonModal key={date} isOpen onClose={() => setAuditOpen(false)} sessionDate={date} isSaving={saving} onConfirm={(category, notes) => void save(category, notes)} />}
     {history && <Portal onClose={() => setHistory(null)}><div className="fixed inset-0 z-[60] grid place-items-center bg-black/60 p-4" onClick={() => setHistory(null)}>
       <div className="max-h-[85dvh] w-full max-w-lg space-y-3 overflow-auto rounded-2xl bg-white p-5 dark:bg-slate-900" onClick={e => e.stopPropagation()}>

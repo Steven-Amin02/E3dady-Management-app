@@ -53,7 +53,7 @@ function setLocation(href) { window.location = new URL(href); }
 setLocation('https://example.test/');
 
 const callbacks = new Set();
-let activeSession, initializationError = null, server, scopedBindHook, sharedSessionGate;
+let activeSession, initializationError = null, server, scopedBindHook, scopedUpdateHook, sharedSessionGate;
 let updates = [], disposed = 0, sharedUpdates = 0;
 const sessions = new Map();
 const client = {
@@ -83,7 +83,7 @@ function scopedClient() {
       return { data: { session: bound }, error: null };
     },
     async getUser() { return { data: { user: bound?.user }, error: null }; },
-    async updateUser(attributes) { updates.push({ userId: bound.user.id, password: attributes.password }); return { data: { user: bound.user }, error: null }; },
+    async updateUser(attributes) { await scopedUpdateHook?.(); updates.push({ userId: bound.user.id, password: attributes.password }); return { data: { user: bound.user }, error: null }; },
     async dispose() { disposed++; },
   } };
 }
@@ -100,7 +100,7 @@ function prepare(value = session(), href = 'https://example.test/?auth=recovery'
   emit('SIGNED_OUT', null);
   activeSession = value;
   sessions.set(value.access_token, value);
-  initializationError = null; scopedBindHook = undefined; sharedSessionGate = undefined;
+  initializationError = null; scopedBindHook = undefined; scopedUpdateHook = undefined; sharedSessionGate = undefined;
   updates = []; disposed = 0; sharedUpdates = 0;
   setLocation(href);
   server = { ...emptySnapshot(), servants: [{ id: randomUUID(), auth_user_id: value.user.id, role: 'admin', name: 'Synthetic recovery test', phone: '' }] };
@@ -125,6 +125,36 @@ test('expired URL initialization cannot authorize changing an existing stored ac
     assert.deepEqual(updates, []);
     assert.equal(sharedUpdates, 0);
   } finally { stop(); }
+});
+
+test('a recovery query marker plus a normal signed-in session cannot authorize a password update', async () => {
+  prepare();
+  const store = createAppStore(), stop = store.start();
+  try {
+    await until(() => !!store.getSnapshot().recoveryError);
+    assert.equal(store.getSnapshot().recoveryUserId, null);
+    await assert.rejects(store.getSnapshot().updatePassword('a-strong-password', 'a-strong-password'), /رابط/);
+    assert.deepEqual(updates, []);
+  } finally { stop(); }
+});
+
+test('an unverified recovery marker visibly expires when INITIAL_SESSION races the startup session read', async () => {
+  const original = prepare();
+  let release;
+  sharedSessionGate = new Promise(resolve => { release = resolve; });
+  const store = createAppStore(), stop = store.start();
+  try {
+    await new Promise(resolve => setTimeout(resolve, 2));
+    emit('INITIAL_SESSION', original);
+    release();
+    sharedSessionGate = undefined;
+    await until(() => store.getSnapshot().status === 'online' && !!store.getSnapshot().recoveryError);
+    assert.equal(store.getSnapshot().passwordRecovery, true);
+    assert.equal(store.getSnapshot().recoveryUserId, null);
+    assert.equal(store.getSnapshot().recoveryError, recovery.recoveryExpiredMessage);
+    await assert.rejects(store.getSnapshot().updatePassword('a-strong-password', 'a-strong-password'), /رابط/);
+    assert.deepEqual(updates, []);
+  } finally { release?.(); stop(); }
 });
 
 test('recovery event arriving before React startup is retained and updates only its scoped session', async () => {
@@ -152,6 +182,22 @@ test('switching accounts while binding an isolated recovery client prevents pass
     assert.deepEqual(updates, []);
     assert.equal(disposed, 1);
     assert.equal(store.getSnapshot().recoveryUserId, null);
+  } finally { stop(); }
+});
+
+test('switching the shared account during an in-flight update cannot change the new account password', async () => {
+  const original = prepare();
+  emit('PASSWORD_RECOVERY', original);
+  const store = createAppStore(), stop = store.start();
+  try {
+    await until(() => store.getSnapshot().status === 'online');
+    const other = session();
+    scopedUpdateHook = () => emit('SIGNED_IN', other);
+    await assert.rejects(store.getSnapshot().updatePassword('a-strong-password', 'a-strong-password'), /جلسة الدخول تغيّرت/);
+    assert.deepEqual(updates, [{ userId: original.user.id, password: 'a-strong-password' }]);
+    assert.notEqual(updates[0].userId, other.user.id);
+    assert.equal(sharedUpdates, 0);
+    assert.equal(disposed, 1);
   } finally { stop(); }
 });
 

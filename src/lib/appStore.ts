@@ -259,7 +259,7 @@ export function createAppStore() {
         const url = new URL(window.location.href);
         for (const key of ['auth', 'code', 'error', 'error_code', 'error_description']) url.searchParams.delete(key);
         if (/error=|error_code=|access_token=|refresh_token=|type=recovery/.test(url.hash)) url.hash = '';
-        window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+        window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
         window.dispatchEvent(new Event('e3dady:navigation'));
       }
     },
@@ -488,6 +488,8 @@ export function createAppStore() {
       }
       let stopped = false;
       let authEpoch = 0;
+      let authInitialized = false;
+      let latestAuthSession: Session | null | undefined;
       let recoveryTimer: ReturnType<typeof setTimeout> | undefined;
       const showVerifiedRecovery = () => {
         const proof = recoveryVerification.current();
@@ -497,25 +499,41 @@ export function createAppStore() {
         if (typeof window !== 'undefined' && window.location) {
           const url = new URL(window.location.href);
           url.searchParams.set('auth', 'recovery');
-          window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+          window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
           window.dispatchEvent(new Event('e3dady:navigation'));
         }
+      };
+      const settleRecovery = (session: Session | null, epoch: number) => {
+        if (stopped || epoch !== authEpoch || !data.passwordRecovery) return;
+        const proof = recoveryVerification.current();
+        if (matchesRecovery(proof, session)) showVerifiedRecovery();
+        else set({ recoveryUserId: null, recoveryError: recoveryExpiredMessage });
+      };
+      const scheduleRecoverySettlement = (session: Session | null, epoch: number) => {
+        clearTimeout(recoveryTimer);
+        if (!authInitialized || !data.passwordRecovery) return;
+        // Allow the SDK's deferred PASSWORD_RECOVERY notification to establish proof first.
+        recoveryTimer = setTimeout(() => settleRecovery(session, epoch), 0);
       };
       if (recoveryVerification.current()) showVerifiedRecovery();
       const { data: auth } = supabase.auth.onAuthStateChange((event, session) => {
         if (stopped) return;
         authEpoch++;
+        latestAuthSession = session;
         const proof = recoveryVerification.current();
         if (event === 'PASSWORD_RECOVERY' && matchesRecovery(proof, session)) showVerifiedRecovery();
         else if (data.passwordRecovery && data.recoveryUserId && !matchesRecovery(proof, session)) {
           set({ recoveryUserId: null, recoveryError: recoveryExpiredMessage });
         }
+        scheduleRecoverySettlement(session, authEpoch);
         queueMicrotask(() => { if (!stopped) void sessionChanged(session); });
       });
       void (async () => {
         // getSession() alone does not report callback errors and may return a previous user's session.
         const initialized = await supabase.auth.initialize();
         if (stopped) return;
+        authInitialized = true;
+        if (latestAuthSession !== undefined) scheduleRecoverySettlement(latestAuthSession, authEpoch);
         const sessionEpoch = authEpoch;
         const { data: authData, error } = await supabase.auth.getSession();
         if (stopped || sessionEpoch !== authEpoch) return;
@@ -524,15 +542,9 @@ export function createAppStore() {
           set({ isLoading: false, ...(data.passwordRecovery ? { recoveryUserId: null, recoveryError: recoveryExpiredMessage } : {}) });
           return;
         }
-        const verify = () => {
-          if (stopped || sessionEpoch !== authEpoch) return;
-          const proof = recoveryVerification.current();
-          if (matchesRecovery(proof, authData.session)) showVerifiedRecovery();
-          else if (data.passwordRecovery) set({ recoveryUserId: null, recoveryError: recoveryExpiredMessage });
-        };
         // The SDK schedules PASSWORD_RECOVERY just after initialization resolves.
-        if (!initialized.error && data.passwordRecovery && !recoveryVerification.current()) recoveryTimer = setTimeout(verify, 0);
-        else verify();
+        if (!initialized.error && data.passwordRecovery && !recoveryVerification.current()) scheduleRecoverySettlement(authData.session, sessionEpoch);
+        else settleRecovery(authData.session, sessionEpoch);
         void sessionChanged(authData.session);
       })().catch(error => { if (!stopped) { report(error); set({ isLoading: false, ...(data.passwordRecovery ? { recoveryUserId: null, recoveryError: recoveryExpiredMessage } : {}) }); } });
       const reconnect = () => { void flush(); };

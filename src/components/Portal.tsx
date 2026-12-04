@@ -35,7 +35,7 @@ export function Portal({ children, lockScroll = true, onClose }: PortalProps) {
     const heading = element.querySelector('h1,h2,h3,h4');
     if (heading) { heading.id ||= 'dialog-' + crypto.randomUUID(); element.setAttribute('aria-labelledby', heading.id); }
     const selector = 'button:not([disabled]):not([aria-disabled="true"]),a[href]:not([aria-disabled="true"]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex="0"]';
-    const focusable = () => Array.from(element.querySelectorAll<HTMLElement>(selector)).filter(el => el.getClientRects().length > 0);
+    const focusable = () => Array.from(element.querySelectorAll<HTMLElement>(selector)).filter(el => !el.matches(':disabled') && el.getClientRects().length > 0);
     (focusable()[0] ?? element).focus();
     syncBackground();
     const keydown = (event: KeyboardEvent) => {

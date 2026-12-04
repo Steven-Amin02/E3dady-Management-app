@@ -1,7 +1,7 @@
 ﻿"use client";
 
 import { useApp } from "@/context/AppContext";
-import { formatDateArabic, schoolYearLabel, getTimeBasedGreeting } from "@/lib/utils";
+import { formatDateArabic, schoolYearLabel } from "@/lib/utils";
 import { eligibleYouth } from "@/lib/attendanceModel";
 import { DailySingleFollowUpCard, YouthFollowUpActions } from "@/components/DailySingleFollowUpCard";
 import { MemberSparkline } from "@/components/MemberSparkline";
@@ -28,13 +28,8 @@ export function DailyFollowUp({ onNavigateAttendance, onNavigateYouth }: DailyFo
     <div className="space-y-4 pb-4 animate-fade-in">
       <section className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
         <p className="text-sm font-bold text-sky-700 dark:text-sky-300">اليوم · {formatDateArabic(today)}</p>
-        <h2 className="mt-1 text-xl font-black text-slate-900 dark:text-slate-100">{getTimeBasedGreeting()}، {currentServant?.name || "يا خادم المسيح"}</h2>
-        <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">ابدأ بالتواصل، ثم سجّل النتيجة لمشاركة المتابعة مع فريق الخدمة.</p>
-        <div className="mt-3 flex flex-wrap gap-2 text-sm">
-          <span className="rounded-lg bg-slate-100 px-3 py-2 dark:bg-slate-800">مخدوموك: {assignedYouth.length}</span>
-          <span className="rounded-lg bg-slate-100 px-3 py-2 dark:bg-slate-800">غائبون في آخر لقاء: {absentAssignedYouth.length}</span>
-        </div>
-        <p className="mt-3 text-sm text-slate-600 dark:text-slate-300">آخر لقاء تتابعه الخدمة: {formatDateArabic(lastFridayDate)}</p>
+        <h2 className="mt-1 text-xl font-black text-slate-900 dark:text-slate-100">ابدأ بافتقاد اليوم</h2>
+        <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">تواصل، ثم سجّل ما حدث لمشاركة المتابعة مع فريق الخدمة.</p>
       </section>
 
       <DailySingleFollowUpCard key={(dailyFollowUpYouth?.youth.id ?? "none") + today} candidate={dailyFollowUpYouth} onOpenSharedAttendance={onNavigateAttendance} onNavigateYouth={onNavigateYouth} />
@@ -60,6 +55,7 @@ export function DailyFollowUp({ onNavigateAttendance, onNavigateYouth }: DailyFo
           </div>
         </details>
       )}
+      <p className="px-1 text-sm leading-relaxed text-slate-600 dark:text-slate-300">مخدوموك: {assignedYouth.length} · غائبون في آخر لقاء: {absentAssignedYouth.length}<br />آخر لقاء تتابعه الخدمة: {formatDateArabic(lastFridayDate)}</p>
     </div>
   );
 }

@@ -17,6 +17,7 @@ import {
 import { Portal } from '@/components/Portal';
 import { isValidEgyptianMobile, normalizeEgyptianMobile } from '@/lib/contactPresentation';
 import { academicYearStart } from '@/lib/serviceDate';
+import { useUnsavedChanges } from '@/lib/useUnsavedChanges';
 
 export function ServantsManager() {
   const { run, isPending, error, dismiss } = useMutationFeedback();
@@ -41,6 +42,7 @@ export function ServantsManager() {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [dirty, setDirty] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
+  useUnsavedChanges((isModalOpen && dirty) || isPending);
   const closeForm = () => { if (isPending) return; if (dirty) setConfirmDiscard(true); else setIsModalOpen(false); };
   const yearStart = academicYearStart(today);
   // Matches promote_academic_year(): only continuing records without a history row for this academic year.
@@ -106,7 +108,7 @@ export function ServantsManager() {
     <div className="space-y-4 pb-24 animate-fade-in">
 
       {error && <p role="alert" className="fixed top-20 left-4 right-4 z-[100] rounded-xl bg-red-100 p-3 text-sm text-red-900">{error}<button className="min-h-11 mr-2 underline" onClick={dismiss}>إغلاق</button></p>}
-      {isAdmin && <div className="rounded-xl border border-slate-300 p-4 text-sm dark:border-slate-600"><p>ترحيل العام الدراسي يبدأ في سبتمبر، مع الاحتفاظ بفصول السنوات السابقة.</p><button className="min-h-11 mt-2 min-h-11 rounded-xl border border-indigo-700 px-4 py-2 font-bold text-indigo-800 dark:border-indigo-400 dark:text-indigo-200" disabled={isPending} onClick={() => { dismiss(); setPromotionConfirmed(false); setShowPromotion(true); }}>معاينة ترحيل العام الحالي</button></div>}
+      {isAdmin && <div className="rounded-xl border border-slate-300 p-4 text-sm dark:border-slate-600"><p>ترحيل العام الدراسي يبدأ في سبتمبر، مع الاحتفاظ بفصول السنوات السابقة.</p><button className="min-h-11 mt-2 rounded-xl border border-indigo-700 px-4 py-2 font-bold text-indigo-800 dark:border-indigo-400 dark:text-indigo-200" disabled={isPending} onClick={() => { dismiss(); setPromotionConfirmed(false); setShowPromotion(true); }}>معاينة ترحيل العام الحالي</button></div>}
       {/* ── Page Header ──────────────────────────── */}
       <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-card overflow-hidden">
         <div className="h-1 bg-gradient-to-r from-indigo-500 via-purple-500 to-sky-500" />
@@ -378,7 +380,7 @@ export function ServantsManager() {
               <p className="text-sm text-slate-500 dark:text-slate-400 font-tajawal leading-relaxed">
                 لديه {youth.filter(y => y.assigned_servant_id === deleteId && (!y.left_on || y.left_on > today)).length} مخدوم نشط مسند. أعد توزيعهم من دليل المخدومين باختيار اسمه في فلتر الخادم، ثم عدّل الخادم الراعي لكل مخدوم. إذا حذفت السجل قبل إعادة التوزيع فسيصبح الخادم الراعي لهم غير محدد.
               </p>
-              <a href={`/?tab=youth&directoryServant=${encodeURIComponent(deleteId)}&directoryView=active`} className="min-h-11 inline-flex min-h-11 items-center rounded-xl border border-sky-700 px-4 py-2 text-sm font-bold text-sky-800 dark:border-sky-400 dark:text-sky-200">فتح المخدومين المسندين لإعادة التوزيع</a>
+              <a href={`/?tab=youth&directoryServant=${encodeURIComponent(deleteId)}&directoryView=active`} className="min-h-11 inline-flex items-center rounded-xl border border-sky-700 px-4 py-2 text-sm font-bold text-sky-800 dark:border-sky-400 dark:text-sky-200">فتح المخدومين المسندين لإعادة التوزيع</a>
               {deletionBlockers && <div className="space-y-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-right text-sm text-amber-950">{deletionBlockers.isCurrentUser && <p>لا يمكن حذف سجل حسابك الحالي.</p>}{deletionBlockers.lastAdmin && <p>هذا آخر أمين خدمة مرتبط بحساب؛ يجب توفير أمين خدمة آخر أولاً.</p>}{(deletionBlockers.followUps > 0 || deletionBlockers.tasks > 0) && <p>توجد سجلات مرتبطة محملة: {deletionBlockers.followUps} افتقاد و{deletionBlockers.tasks} مهمة. احتفظ بسجل الخادم وأعد توزيع مخدوميه للحفاظ على التاريخ.</p>}<p>يفحص الخادم أيضاً السجلات الأقدم عند الحذف، وقد يرفض الحذف للحفاظ عليها. حذف سجل الدليل لا يحذف حساب الدخول في Supabase.</p></div>}
               {error && <p role="alert" className="text-sm text-red-700 dark:text-red-300">{error}</p>}
               <div className="flex items-center justify-center gap-2 pt-1">

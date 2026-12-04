@@ -7,6 +7,7 @@ import { PASTORAL_OUTCOME_OPTIONS } from '@/lib/pastoralAnalytics';
 import { triggerHaptic } from '@/lib/utils';
 import { X, Check, MessageSquare, Phone } from 'lucide-react';
 import { Portal } from '@/components/Portal';
+import { useUnsavedChanges } from '@/lib/useUnsavedChanges';
 
 interface PastoralOutcomeModalProps {
   isOpen: boolean;
@@ -23,9 +24,12 @@ export function PastoralOutcomeModal({ isOpen, onClose, youth, initialMethod = '
   const [notes, setNotes] = useState('');
   const [saveError, setSaveError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const dirty = !!selectedOutcome || !!notes.trim() || method !== initialMethod;
+  useUnsavedChanges(isOpen && (dirty || isSubmitting));
   if (!isOpen) return null;
 
-  const close = () => { if (!isSubmitting) onClose(); };
+  const close = () => { if (!isSubmitting) { if (dirty) setConfirmDiscard(true); else onClose(); } };
   const handleSave = async (event: FormEvent) => {
     event.preventDefault();
     if (!selectedOutcome || isSubmitting) return;
@@ -51,6 +55,7 @@ export function PastoralOutcomeModal({ isOpen, onClose, youth, initialMethod = '
             <button type="button" data-dialog-close onClick={close} disabled={isSubmitting} aria-label="إغلاق تسجيل النتيجة" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-600 disabled:opacity-50 dark:bg-slate-800 dark:text-slate-200"><X className="h-5 w-5" /></button>
           </div>
           <div className="space-y-5 overflow-y-auto p-4">
+            {confirmDiscard && <div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950"><p>لديك نتيجة أو ملاحظات لم تُحفظ. هل تريد تجاهلها؟</p><div className="mt-2 flex flex-wrap gap-2"><button type="button" className="btn-secondary" onClick={() => setConfirmDiscard(false)}>متابعة التعديل</button><button type="button" className="min-h-11 rounded-xl bg-red-800 px-3 text-white" onClick={onClose}>تجاهل وإغلاق</button></div></div>}
             {saveError && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/30 dark:text-red-200">{saveError}</p>}
             <fieldset disabled={isSubmitting}>
               <legend className="mb-2 text-sm font-bold text-slate-800 dark:text-slate-200">وسيلة التواصل</legend>

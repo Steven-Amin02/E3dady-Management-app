@@ -20,9 +20,9 @@ const NotificationModal = dynamic(() => import('@/components/NotificationModal')
 const PwaGuideModal = dynamic(() => import('@/components/PwaGuideModal').then(m => m.PwaGuideModal));
 
 function MainApp() {
-  const { isLoading, currentServant, passwordRecovery, attendanceDrafts, pendingOperations } = useApp(s => ({
+  const { isLoading, currentServant, passwordRecovery, recoveryRevision, attendanceDrafts, pendingOperations } = useApp(s => ({
     isLoading: s.isLoading, currentServant: s.currentServant, passwordRecovery: s.passwordRecovery,
-    attendanceDrafts: s.attendanceDrafts, pendingOperations: s.pendingOperations,
+    recoveryRevision: s.recoveryRevision, attendanceDrafts: s.attendanceDrafts, pendingOperations: s.pendingOperations,
   }));
   const [tabValue, setTabValue] = useUrlState('tab', 'followup', 'push');
   const [attendanceDate, setAttendanceDate] = useUrlState('attendanceDate', '');
@@ -40,7 +40,7 @@ function MainApp() {
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const [isPwaGuideOpen, setIsPwaGuideOpen] = useState(false);
 
-  if (passwordRecovery) return <ResetPassword />;
+  if (passwordRecovery) return <ResetPassword key={recoveryRevision} />;
 
   if (isLoading) {
     return (
