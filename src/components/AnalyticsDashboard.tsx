@@ -26,6 +26,7 @@ interface Props {
   onOpenYouth: (id: string) => void;
   onOpenAttendance: (date: string) => void;
   onOpenBirthdays: () => void;
+  onOpenDirectory: () => void;
 }
 
 function Section({ title, description, children, action }: { title: string; description?: string; children: ReactNode; action?: ReactNode }) {
@@ -59,7 +60,7 @@ function YouthLink({ row, detail, onOpenYouth }: { row: YouthAnalytics; detail: 
   </button>;
 }
 
-export function AnalyticsDashboard({ onOpenYouth, onOpenAttendance, onOpenBirthdays }: Props) {
+export function AnalyticsDashboard({ onOpenYouth, onOpenAttendance, onOpenBirthdays, onOpenDirectory }: Props) {
   const { youth, servants, attendance, today, attendanceRange, loadedSessionDates, pendingOperations, attendanceDrafts, status } = useApp(s => ({
     youth: s.youth, servants: s.servants, attendance: s.attendance, today: s.today, attendanceRange: s.attendanceRange,
     loadedSessionDates: s.loadedSessionDates, pendingOperations: s.pendingOperations, attendanceDrafts: s.attendanceDrafts, status: s.status,
@@ -134,6 +135,8 @@ export function AnalyticsDashboard({ onOpenYouth, onOpenAttendance, onOpenBirthd
       {(draftCount > 0 || pendingAttendance) && <p>المسودات والتعديلات التي تنتظر تأكيد الحفظ لا تُحتسب كحضور مؤكد. أكمل الحفظ والمزامنة لمراجعة النتيجة النهائية.</p>}
     </div>}
 
+    {!data.members.length && <div className={`${panel} text-center`}><h3 className="font-bold">لا توجد بيانات لهذه المجموعة</h3><p className={`mt-2 ${muted}`}>راجع المرشحات أو أضف المخدومين وابدأ تسجيل الحضور لظهور التحليلات.</p><div className="mt-3 flex flex-wrap justify-center gap-2">{hasFilters && <button type="button" className="btn-secondary" onClick={resetFilters}>عرض كل المخدومين</button>}<button type="button" className="btn-secondary" onClick={onOpenDirectory}>فتح دليل المخدومين</button></div></div>}
+
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
       <Metric label="المخدومون النشطون" value={n(data.active.length)} detail="العدد الحالي بعد تطبيق مرشحات الفصل والخادم" icon={<Users className="h-5 w-5" />} accent />
       <Metric label="نسبة الحضور المؤكد" value={rate(data.total.attendanceRate)} detail={`${n(data.total.present)} حضور من ${n(data.total.eligible)} فرصة حضور مؤهلة في الفترة`} icon={<CalendarCheck className="h-5 w-5" />} />
@@ -181,14 +184,14 @@ export function AnalyticsDashboard({ onOpenYouth, onOpenAttendance, onOpenBirthd
     <section aria-labelledby="youth-data-title" className="space-y-4">
       <div><h3 id="youth-data-title" className="text-lg font-bold">بيانات المخدومين الآن</h3><p className={muted}>التوزيع العمري واكتمال البيانات والتكليفات للمخدومين النشطين حالياً، حسب المرشحات.</p></div>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">{[
-        { label: 'انضموا في الفترة', value: data.joined }, { label: 'أُرشفوا في الفترة', value: data.left }, { label: 'إجمالي المؤرشفين', value: data.archived }, { label: 'لم يحن انضمامهم', value: data.future },
+        { label: 'انضموا منذ بداية الفترة', value: data.joined }, { label: 'أُرشفوا منذ بداية الفترة', value: data.left }, { label: 'إجمالي المؤرشفين', value: data.archived }, { label: 'لم يحن انضمامهم', value: data.future },
       ].map(item => <div key={item.label} className={panel}><p className="text-xs leading-5 text-slate-600 dark:text-slate-300">{item.label}</p><p className="mt-2 text-2xl font-bold tabular-nums">{n(item.value)}</p></div>)}</div>
       <div className="grid gap-5 lg:grid-cols-2">
         <Section title="التوزيع العمري" description="العمر المكتمل اليوم، من تواريخ الميلاد الصحيحة المسجلة فقط.">
           <div className="space-y-3">{data.ageGroups.map(item => <div key={item.label} className="flex items-center gap-3 text-sm"><span className="w-20 shrink-0">{item.label}</span><div aria-hidden="true" className="h-2.5 flex-1 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800"><div className={`h-full rounded-full ${item.label === 'غير معروف' ? 'bg-slate-400' : 'bg-sky-600'}`} style={{ width: `${data.active.length ? item.count / data.active.length * 100 : 0}%` }} /></div><strong className="min-w-6 text-left tabular-nums">{n(item.count)}</strong></div>)}</div>
         </Section>
         <Section title="اكتمال بيانات الملفات" description="قد ينقص الملف الواحد أكثر من حقل؛ الأعداد لا تُجمع كعدد أشخاص.">
-          <div className="space-y-3">{data.missingCounts.map(item => <div key={item.label}><div className="mb-1 flex flex-wrap justify-between gap-2 text-sm"><span>{item.label}</span><strong>{n(data.active.length - item.count)} / {n(data.active.length)}</strong></div><div aria-hidden="true" className="h-2.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800"><div className="h-full rounded-full bg-emerald-600" style={{ width: `${data.active.length ? (data.active.length - item.count) / data.active.length * 100 : 0}%` }} /></div><p className="mt-1 text-xs text-slate-600 dark:text-slate-300">{item.count ? `ينقص ${n(item.count)} ملفات` : data.active.length ? 'مكتمل لكل المخدومين المعروضين' : 'لا يوجد مخدومون في هذه المجموعة'}</p></div>)}</div>
+          <div className="space-y-3">{data.missingCounts.map(item => <div key={item.label}><div className="mb-1 flex flex-wrap justify-between gap-2 text-sm"><span>{item.label}</span><strong>{n(data.active.length - item.count)} / {n(data.active.length)}</strong></div><div aria-hidden="true" className="h-2.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800"><div className="h-full rounded-full bg-emerald-600" style={{ width: `${data.active.length ? (data.active.length - item.count) / data.active.length * 100 : 0}%` }} /></div><p className="mt-1 text-xs text-slate-600 dark:text-slate-300">{item.count ? `عدد الملفات التي ينقصها الحقل: ${n(item.count)}` : data.active.length ? 'مكتمل لكل المخدومين المعروضين' : 'لا يوجد مخدومون في هذه المجموعة'}</p></div>)}</div>
         </Section>
       </div>
     </section>

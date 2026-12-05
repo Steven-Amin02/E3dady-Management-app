@@ -76,6 +76,7 @@ export function buildDashboardAnalytics(input: AnalyticsInput) {
   const scoped = youth.filter(y => belongsToServant(y, filters.servantId));
   const servantIds = new Set(servants.map(servant => servant.id));
   const active = scoped.filter(y => memberOn(y, today) && belongsToYear(y, today, filters.year));
+  const activeIds = new Set(active.map(y => y.id));
   const roster = scoped.filter(y => belongsToYear(y, today, filters.year));
   const birthdays = upcomingBirthdays(active, today, 30);
   const allBirthdays = new Map(upcomingBirthdays(active, today).map(birthday => [birthday.youth.id, birthday]));
@@ -123,7 +124,7 @@ export function buildDashboardAnalytics(input: AnalyticsInput) {
       member.absenceStreak++;
     }
   }
-  const memberRows = [...members.values()].filter(row => row.eligible > 0 || active.some(y => y.id === row.youth.id))
+  const memberRows = [...members.values()].filter(row => row.eligible > 0 || activeIds.has(row.youth.id))
     .sort((a, b) => b.absenceStreak - a.absenceStreak || a.youth.name.localeCompare(b.youth.name, 'ar'));
   const activeRows = memberRows.filter(row => row.active && belongsToYear(row.youth, today, filters.year));
   const classes = [...ANALYTICS_YEARS, ...(classTotals.has('unknown') || active.some(y => !schoolYearAt(y, today)) ? ['unknown'] : [])]

@@ -38,7 +38,7 @@ function MainApp() {
   const [, setDirectoryNeeds] = useUrlState('directoryNeeds', 'all');
   const activeTab = parseAppTab(tabValue);
   function setActiveTab(tab: TabType) { setTabValue(tab); }
-  function openBirthdayDirectory() {
+  function openYouthDirectory() {
     setYouthId('');
     setDirectoryView('active');
     setDirectorySearch('');
@@ -120,11 +120,12 @@ function MainApp() {
           {activeTab === 'attendance' && <WeeklyAttendance date={attendanceDate || undefined} onDateChange={setAttendanceDate} />}
           {activeTab === 'youth' && <YouthDirectory />}
           {activeTab === 'schedule' && <ServiceScheduleView />}
-          {activeTab === 'birthdays' && <Birthdays onOpenYouth={youthId => { setYouthId(youthId); setActiveTab('youth'); }} onOpenDirectory={openBirthdayDirectory} />}
+          {activeTab === 'birthdays' && <Birthdays onOpenYouth={youthId => { setYouthId(youthId); setActiveTab('youth'); }} onOpenDirectory={openYouthDirectory} />}
           {activeTab === 'analytics' && <AnalyticsDashboard
             onOpenYouth={youthId => { setYouthId(youthId); setActiveTab('youth'); }}
             onOpenAttendance={date => { setAttendanceDate(date); setActiveTab('attendance'); }}
             onOpenBirthdays={() => { setBirthdayRange('30'); setBirthdaySearch(''); setActiveTab('birthdays'); }}
+            onOpenDirectory={openYouthDirectory}
           />}
           {activeTab === 'servants' && <ServantsManager />}
         </div>
