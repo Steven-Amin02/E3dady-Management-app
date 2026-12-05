@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { BarChart3, CalendarCheck, Cake, ClipboardCheck, Download, HeartHandshake, Info, Search, Users } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
 import { useUrlState } from '@/lib/useUrlState';
@@ -9,11 +9,12 @@ import { analyticsCsv, ANALYTICS_YEARS, buildDashboardAnalytics, type AnalyticsC
 import { formatBirthDate } from '@/lib/birthdate';
 import { formatShortDateArabic, schoolYearLabel } from '@/lib/utils';
 import type { SchoolYear } from '@/types/database';
+import { HistoryExportPanel } from '@/components/HistoryExportPanel';
 
 const number = new Intl.NumberFormat('ar-EG');
 const n = (value: number) => number.format(value);
 const rate = (value: number | null) => value === null ? '—' : `${n(value)}٪`;
-const panel = 'rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 dark:border-slate-700 dark:bg-slate-900';
+const panel = 'min-w-0 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 dark:border-slate-700 dark:bg-slate-900';
 const muted = 'text-sm leading-6 text-slate-600 dark:text-slate-300';
 const statuses = [
   { key: 'present', label: 'حاضر', color: 'bg-emerald-600', text: 'text-emerald-700 dark:text-emerald-300' },
@@ -29,11 +30,11 @@ interface Props {
   onOpenDirectory: () => void;
 }
 
-function Section({ title, description, children, action }: { title: string; description?: string; children: ReactNode; action?: ReactNode }) {
-  return <section className={panel}>
-    <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
-      <div><h3 className="text-base font-bold text-slate-900 dark:text-white">{title}</h3>{description && <p className={`mt-1 ${muted}`}>{description}</p>}</div>
-      {action}
+function Section({ id, title, description, children, action }: { id?: string; title: string; description?: string; children: ReactNode; action?: ReactNode }) {
+  return <section id={id} className={`${panel} scroll-mt-24`}>
+    <div className="mb-4 flex flex-col items-start justify-between gap-2 sm:flex-row">
+      <div className="min-w-0"><h3 className="text-base font-bold text-slate-900 dark:text-white">{title}</h3>{description && <p className={`mt-1 ${muted}`}>{description}</p>}</div>
+      {action && <div className="grid w-full sm:block sm:w-auto sm:shrink-0">{action}</div>}
     </div>
     {children}
   </section>;
@@ -46,9 +47,9 @@ function StatusBar({ counts }: { counts: AnalyticsCounts }) {
 }
 
 function Metric({ label, value, detail, icon, accent = false }: { label: string; value: string; detail: string; icon: ReactNode; accent?: boolean }) {
-  return <div className={`${panel} ${accent ? 'border-sky-300 bg-sky-50/70 dark:border-sky-700 dark:bg-sky-950/30' : ''}`}>
-    <div className="flex items-start justify-between gap-2"><p className="text-sm font-bold text-slate-700 dark:text-slate-200">{label}</p><span className="text-sky-700 dark:text-sky-300" aria-hidden="true">{icon}</span></div>
-    <p className="my-2 text-3xl font-bold tabular-nums tracking-tight text-slate-950 dark:text-white">{value}</p>
+  return <div className={`${panel} !p-3 sm:!p-5 ${accent ? 'border-sky-300 bg-sky-50/70 dark:border-sky-700 dark:bg-sky-950/30' : ''}`}>
+    <div className="flex items-start justify-between gap-1.5"><p className="min-w-0 text-xs font-bold leading-5 text-slate-700 dark:text-slate-200 sm:text-sm">{label}</p><span className="shrink-0 text-sky-700 dark:text-sky-300" aria-hidden="true">{icon}</span></div>
+    <p className="my-2 break-words text-2xl font-bold tabular-nums tracking-tight text-slate-950 dark:text-white sm:text-3xl">{value}</p>
     <p className="text-xs leading-5 text-slate-600 dark:text-slate-300">{detail}</p>
   </div>;
 }
@@ -79,6 +80,14 @@ export function AnalyticsDashboard({ onOpenYouth, onOpenAttendance, onOpenBirthd
   const servantId = servantValue === 'unassigned' || servants.some(servant => servant.id === servantValue) ? servantValue : 'all';
   const data = useMemo(() => buildDashboardAnalytics({ youth, servants, attendance, today, attendanceRange, loadedSessionDates, filters: { period, year, servantId } }), [youth, servants, attendance, today, attendanceRange, loadedSessionDates, period, year, servantId]);
   const session = data.sessions.find(item => item.date === selectedDate) ?? data.sessions.at(-1);
+  const chart = useRef<HTMLDivElement>(null);
+  const activeBar = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const viewport = chart.current, button = activeBar.current;
+    if (!viewport || !button) return;
+    const viewportBox = viewport.getBoundingClientRect(), buttonBox = button.getBoundingClientRect();
+    viewport.scrollTo({ left: viewport.scrollLeft + buttonBox.left - viewportBox.left - (viewport.clientWidth - buttonBox.width) / 2 });
+  }, [session?.date]);
   const hasFilters = period !== '12' || year !== 'all' || servantId !== 'all';
   const draftCount = Object.values(attendanceDrafts).reduce((sum, draft) => sum + Object.keys(draft).length, 0);
   const pendingAttendance = pendingOperations.some(operation => operation.kind === 'attendance');
@@ -107,25 +116,29 @@ export function AnalyticsDashboard({ onOpenYouth, onOpenAttendance, onOpenBirthd
     } catch { setMessage('تعذر تنزيل التقرير. حاول مرة أخرى من المتصفح.'); }
   }
 
-  return <div className="space-y-5 pb-32">
-    <section className="overflow-hidden rounded-3xl border border-sky-200 bg-gradient-to-l from-sky-100 via-white to-white p-5 sm:p-6 dark:border-sky-900 dark:from-sky-950 dark:via-slate-900 dark:to-slate-900">
+  return <div className="min-w-0 space-y-4 pb-32 sm:space-y-5">
+    <section className="overflow-hidden rounded-3xl border border-sky-200 bg-gradient-to-l from-sky-100 via-white to-white p-4 sm:p-6 dark:border-sky-900 dark:from-sky-950 dark:via-slate-900 dark:to-slate-900">
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="max-w-xl"><div className="mb-2 flex items-center gap-2 text-sm font-bold text-sky-800 dark:text-sky-200"><BarChart3 aria-hidden="true" className="h-5 w-5" />صورة أوضح للخدمة</div>
-          <h2 className="text-2xl font-bold leading-snug text-slate-950 dark:text-white sm:text-3xl">لوحة التحليلات</h2>
-          <p className={`mt-2 ${muted}`}>تابع الحضور، وافهم احتياجات المخدومين، وحدد الخطوة القادمة من البيانات المسجلة.</p>
+        <div className="min-w-0 max-w-xl"><div className="mb-2 flex items-center gap-2 text-xs font-bold text-sky-800 dark:text-sky-200 sm:text-sm"><BarChart3 aria-hidden="true" className="h-4 w-4" />صورة أوضح للخدمة</div>
+          <h2 className="text-xl font-bold leading-snug text-slate-950 dark:text-white sm:text-3xl">لوحة التحليلات</h2>
+          <p className={`mt-2 ${muted}`}>الحضور وبيانات المخدومين في مكان واحد.</p>
         </div>
         <p className="rounded-xl border border-sky-200 bg-white/80 px-3 py-2 text-xs leading-5 text-slate-700 dark:border-sky-800 dark:bg-slate-900/80 dark:text-slate-200">بيانات المخدومين حتى<br /><strong>{formatBirthDate(today)}</strong></p>
       </div>
     </section>
 
+    <nav aria-label="أقسام التحليلات" className="grid grid-cols-4 gap-1 rounded-2xl border border-slate-200 bg-white p-1 dark:border-slate-700 dark:bg-slate-900">
+      {[['analytics-attendance', 'الحضور'], ['analytics-youth', 'المخدومون'], ['analytics-report', 'التقرير'], ['analytics-history-export', 'Excel']].map(([id, label]) => <a key={id} href={`#${id}`} className="flex min-h-11 min-w-0 items-center justify-center rounded-xl px-1 text-center text-xs font-bold text-sky-800 hover:bg-sky-50 dark:text-sky-200 dark:hover:bg-slate-800 sm:text-sm">{label}</a>)}
+    </nav>
+
     <section aria-label="مرشحات التحليلات" className={panel}>
       <fieldset><legend className="mb-2 text-sm font-bold">فترة تحليل الحضور</legend>
-        <div className="flex flex-wrap gap-2">{([{ value: '4', label: 'آخر ٤ جمع' }, { value: '12', label: 'آخر ١٢ جمعة' }, { value: 'year', label: 'السنة الدراسية' }] as const).map(option => <button key={option.value} type="button" aria-pressed={period === option.value} onClick={() => { setPeriod(option.value); setDate(''); setVisibleCount(20); }} className={`min-h-11 rounded-xl border px-4 text-sm font-bold ${period === option.value ? 'border-sky-800 bg-sky-800 text-white dark:border-sky-600 dark:bg-sky-700' : 'border-slate-300 hover:bg-slate-50 dark:border-slate-600 dark:hover:bg-slate-800'}`}>{option.label}</button>)}</div>
+        <div className="grid grid-cols-3 gap-2">{([{ value: '4', label: 'آخر ٤ جمع' }, { value: '12', label: 'آخر ١٢ جمعة' }, { value: 'year', label: 'السنة الدراسية' }] as const).map(option => <button key={option.value} type="button" aria-pressed={period === option.value} onClick={() => { setPeriod(option.value); setDate(''); setVisibleCount(20); }} className={`min-h-12 min-w-0 rounded-xl border px-2 py-2 text-xs font-bold leading-5 sm:px-4 sm:text-sm ${period === option.value ? 'border-sky-800 bg-sky-800 text-white dark:border-sky-600 dark:bg-sky-700' : 'border-slate-300 hover:bg-slate-50 dark:border-slate-600 dark:hover:bg-slate-800'}`}>{option.label}</button>)}</div>
       </fieldset>
-      <div className="mt-4 grid gap-3 sm:grid-cols-2">
+      <details className="mt-3 rounded-xl bg-slate-50 px-3 dark:bg-slate-800/50"><summary className="min-h-11 cursor-pointer py-3 text-sm font-bold">تصفية الفصل والخادم<span className="mt-1 block break-words text-xs font-normal leading-6 text-slate-600 dark:text-slate-300">{year === 'all' ? 'كل الفصول' : schoolYearLabel(year)} · {servantId === 'all' ? 'كل الخدام' : servantId === 'unassigned' ? 'بدون خادم مسؤول' : servants.find(servant => servant.id === servantId)?.name}</span></summary><div className="grid gap-3 pb-3 sm:grid-cols-2">
         <label className="text-sm font-bold" htmlFor="analytics-year">الفصل<select id="analytics-year" className="form-control mt-1 font-normal" value={year} onChange={event => { setYear(event.target.value); setVisibleCount(20); }}><option value="all">كل الفصول</option>{ANALYTICS_YEARS.map(value => <option key={value} value={value}>{schoolYearLabel(value)}</option>)}</select></label>
         <label className="text-sm font-bold" htmlFor="analytics-servant">الخادم المسؤول<select id="analytics-servant" className="form-control mt-1 font-normal" value={servantId} onChange={event => { setServant(event.target.value); setVisibleCount(20); }}><option value="all">كل الخدام</option><option value="unassigned">بدون خادم مسؤول</option>{servants.map(servant => <option key={servant.id} value={servant.id}>{servant.name}</option>)}</select></label>
-      </div>
+      </div></details>
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><p className={muted}>{data.dates.length ? <>{formatBirthDate(data.start)} — {formatBirthDate(data.end)} · {n(data.dates.length)} جمعة</> : 'لا توجد جمع في الفترة الحالية.'}</p>{hasFilters && <button type="button" className="min-h-11 text-sm font-bold text-sky-800 underline dark:text-sky-200" onClick={resetFilters}>إعادة ضبط المرشحات</button>}</div>
     </section>
 
@@ -144,14 +157,16 @@ export function AnalyticsDashboard({ onOpenYouth, onOpenAttendance, onOpenBirthd
       <Metric label="يحتاجون افتقاداً" value={n(data.needsFollowUp.length)} detail="٣ جمع متتالية أو أكثر مسجلة كغياب حتى آخر جلسة" icon={<HeartHandshake className="h-5 w-5" />} />
     </div>
 
-    <Section title="الحضور عبر الأسابيع" description="كل عمود يمثل توزيع حالات جلسة واحدة. اختر جمعة لعرض أرقامها وفتح سجل الحضور.">
+    <HistoryExportPanel />
+
+    <Section id="analytics-attendance" title="الحضور عبر الأسابيع" description="اختر جمعة لعرض تفاصيلها. اسحب الرسم أفقياً لمراجعة الأسابيع الأقدم.">
       <div className="mb-4 flex flex-wrap gap-x-4 gap-y-2 text-xs">{statuses.map(item => <span className="flex items-center gap-1.5" key={item.key}><span aria-hidden="true" className={`h-2.5 w-2.5 rounded-sm ${item.color}`} />{item.label}</span>)}</div>
       {data.sessions.length ? <>
-        <div className="overflow-x-auto pb-3" tabIndex={0} role="group" aria-label="رسم توزيع الحضور الأسبوعي، يمكن تمريره أفقياً">
-          <div className="flex min-w-full gap-1.5" dir="ltr">{data.sessions.map(item => <button type="button" key={item.date} aria-pressed={session?.date === item.date} aria-label={`${formatBirthDate(item.date)}: ${item.loaded ? `حاضر ${n(item.present)}، غائب ${n(item.absent)}، معتذر ${n(item.excused)}، غير مسجل ${n(item.unrecorded)}` : 'الجلسة غير محملة'}`} onClick={() => setDate(item.date)} className={`flex min-h-60 min-w-14 flex-1 flex-col items-center justify-end rounded-xl border px-1 pb-2 pt-3 text-center ${session?.date === item.date ? 'border-sky-700 bg-sky-50 dark:border-sky-400 dark:bg-sky-950/40' : 'border-transparent hover:bg-slate-50 dark:hover:bg-slate-800'}`}>
+        <div ref={chart} dir="ltr" className="overflow-x-auto overscroll-x-contain pb-3" tabIndex={0} role="group" aria-label="رسم توزيع الحضور الأسبوعي، يمكن تمريره أفقياً">
+          <div className="flex min-w-full gap-1.5">{data.sessions.map(item => <button type="button" ref={session?.date === item.date ? activeBar : undefined} key={item.date} aria-pressed={session?.date === item.date} aria-label={`${formatBirthDate(item.date)}: ${item.loaded ? `حاضر ${n(item.present)}، غائب ${n(item.absent)}، معتذر ${n(item.excused)}، غير مسجل ${n(item.unrecorded)}` : 'الجلسة غير محملة'}`} onClick={() => setDate(item.date)} className={`flex min-h-48 min-w-14 flex-1 flex-col items-center justify-end rounded-xl border px-1 pb-2 pt-3 text-center sm:min-h-60 ${session?.date === item.date ? 'border-sky-700 bg-sky-50 dark:border-sky-400 dark:bg-sky-950/40' : 'border-transparent hover:bg-slate-50 dark:hover:bg-slate-800'}`}>
             <span className="mb-2 text-xs font-bold tabular-nums">{item.loaded ? rate(item.attendanceRate) : '—'}</span>
-            <span aria-hidden="true" className="flex h-36 w-7 flex-col-reverse overflow-hidden rounded-md bg-slate-100 dark:bg-slate-800">{item.loaded && statuses.map(itemStatus => <span key={itemStatus.key} className={`w-full shrink-0 ${itemStatus.color}`} style={{ height: `${item.eligible ? item[itemStatus.key] / item.eligible * 100 : 0}%` }} />)}{!item.loaded && <span className="grid h-full place-items-center text-xs text-slate-500">؟</span>}</span>
-            <span dir="rtl" className="mt-2 whitespace-nowrap text-[11px] leading-4 text-slate-600 dark:text-slate-300">{formatShortDateArabic(item.date)}</span>
+            <span aria-hidden="true" className="flex h-28 w-7 flex-col-reverse overflow-hidden rounded-md bg-slate-100 dark:bg-slate-800 sm:h-36">{item.loaded && statuses.map(itemStatus => <span key={itemStatus.key} className={`w-full shrink-0 ${itemStatus.color}`} style={{ height: `${item.eligible ? item[itemStatus.key] / item.eligible * 100 : 0}%` }} />)}{!item.loaded && <span className="grid h-full place-items-center text-xs text-slate-500">؟</span>}</span>
+            <span dir="rtl" className="mt-2 whitespace-nowrap text-xs leading-4 text-slate-600 dark:text-slate-300">{formatShortDateArabic(item.date)}</span>
           </button>)}</div>
         </div>
         {session && <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-950/40">
@@ -173,15 +188,15 @@ export function AnalyticsDashboard({ onOpenYouth, onOpenAttendance, onOpenBirthd
     </div>
 
     <Section title="من يحتاج الخطوة القادمة؟" description="افتح ملف المخدوم من القائمة لمراجعة بياناته والتواصل معه.">
-      <div className="mb-3 flex flex-wrap gap-2">{[
+      <div className="mb-3 grid grid-cols-3 gap-2">{[
         { id: 'absence', label: 'غياب متصل', count: data.needsFollowUp.length }, { id: 'missing', label: 'بيانات ناقصة', count: data.missingProfiles.length }, { id: 'unrecorded', label: 'بلا سجل في الفترة', count: data.noRecords.length },
-      ].map(item => <button type="button" key={item.id} aria-pressed={attention === item.id} onClick={() => { setAttention(item.id); setAttentionLimit(6); }} className={`min-h-11 rounded-xl border px-3 text-sm ${attention === item.id ? 'border-sky-800 bg-sky-800 font-bold text-white' : 'border-slate-300 dark:border-slate-600'}`}>{item.label} <span className="mr-1">{n(item.count)}</span></button>)}</div>
+      ].map(item => <button type="button" key={item.id} aria-pressed={attention === item.id} onClick={() => { setAttention(item.id); setAttentionLimit(6); }} className={`min-h-16 min-w-0 rounded-xl border px-1 py-2 text-xs leading-5 sm:text-sm ${attention === item.id ? 'border-sky-800 bg-sky-800 font-bold text-white' : 'border-slate-300 dark:border-slate-600'}`}>{item.label}<span className="block text-base font-bold tabular-nums">{n(item.count)}</span></button>)}</div>
       <div className="grid gap-2 sm:grid-cols-2">{attentionRows.slice(0, attentionLimit).map(row => <YouthLink key={row.youth.id} row={row} onOpenYouth={onOpenYouth} detail={attention === 'absence' ? `${n(row.absenceStreak)} جمع غياب متصل مسجل` : attention === 'missing' ? `ينقصه: ${row.missing.join('، ')}` : `${n(row.eligible)} جلسات مؤهلة بلا تسجيل؛ لا يعني ذلك الغياب`} />)}</div>
       {!attentionRows.length && <p className="rounded-xl bg-slate-50 p-4 text-sm leading-6 text-slate-600 dark:bg-slate-800 dark:text-slate-300">{attention === 'absence' ? 'لا توجد حالات غياب متصل مؤكدة بهذه المرشحات. راجع اكتمال التسجيل قبل الاستنتاج.' : attention === 'missing' ? 'لا توجد بيانات ناقصة في الحقول المعروضة لهذه المجموعة.' : 'لا توجد حالات بلا سجل ضمن الجلسات المحملة لهذه المجموعة.'}</p>}
       {attentionRows.length > attentionLimit && <button type="button" className="btn-secondary mt-3" onClick={() => setAttentionLimit(count => count + 12)}>عرض المزيد ({n(attentionRows.length - attentionLimit)})</button>}
     </Section>
 
-    <section aria-labelledby="youth-data-title" className="space-y-4">
+    <section id="analytics-youth" aria-labelledby="youth-data-title" className="scroll-mt-24 space-y-4">
       <div><h3 id="youth-data-title" className="text-lg font-bold">بيانات المخدومين الآن</h3><p className={muted}>التوزيع العمري واكتمال البيانات والتكليفات للمخدومين النشطين حالياً، حسب المرشحات.</p></div>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">{[
         { label: 'انضموا منذ بداية الفترة', value: data.joined }, { label: 'أُرشفوا منذ بداية الفترة', value: data.left }, { label: 'إجمالي المؤرشفين', value: data.archived }, { label: 'لم يحن انضمامهم', value: data.future },
@@ -207,13 +222,21 @@ export function AnalyticsDashboard({ onOpenYouth, onOpenAttendance, onOpenBirthd
       </Section>
     </div>
 
-    <Section title="تقرير كل مخدوم" description="يشمل من تأهل لجلسة محملة في الفترة، ومن هو نشط الآن. تظهر الملفات المؤرشفة عند وجود سجل تاريخي لها." action={<button type="button" className="btn-secondary" disabled={!reportRows.length} onClick={exportReport}><Download aria-hidden="true" className="h-4 w-4" />تنزيل CSV</button>}>
+    <Section id="analytics-report" title="تقرير كل مخدوم" description="هذا التقرير للفترة والمرشحات الحالية. للسجل عبر جميع السنوات، استخدم تصدير Excel الكامل أعلاه." action={<button type="button" className="btn-secondary" disabled={!reportRows.length} onClick={exportReport}><Download aria-hidden="true" className="h-4 w-4" />CSV للفترة الحالية</button>}>
       <div className="mb-4 grid gap-3 sm:grid-cols-[1fr_auto]">
         <label className="text-sm font-bold" htmlFor="analytics-search"><span className="mb-1 flex items-center gap-2"><Search aria-hidden="true" className="h-4 w-4" />ابحث بالاسم</span><input id="analytics-search" type="search" className="form-control font-normal" value={search} onChange={event => { setSearch(event.target.value); setVisibleCount(20); }} placeholder="اسم المخدوم" /></label>
         <label className="text-sm font-bold" htmlFor="analytics-sort">الترتيب<select id="analytics-sort" className="form-control mt-1 font-normal" value={sortValue === 'name' || sortValue === 'rate' ? sortValue : 'attention'} onChange={event => { setSort(event.target.value); setVisibleCount(20); }}><option value="attention">الأكثر احتياجاً للمراجعة</option><option value="name">الاسم</option><option value="rate">الأعلى حضوراً</option></select></label>
       </div>
-      <p className={`mb-3 ${muted}`}>عرض {n(Math.min(visibleCount, reportRows.length))} من {n(reportRows.length)} · التنزيل يشمل كل نتائج البحث الحالية. مرر الجدول أفقياً على الهاتف.</p>
-      <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700" tabIndex={0} role="region" aria-label="تقرير حضور المخدومين التفصيلي">
+      <p className={`mb-3 ${muted}`}>عرض {n(Math.min(visibleCount, reportRows.length))} من {n(reportRows.length)} · ملف CSV يشمل كل نتائج البحث الحالية.</p>
+      <div className="grid gap-3 sm:grid-cols-2 lg:hidden" aria-label="بطاقات تقرير المخدومين">{reportRows.slice(0, visibleCount).map(row => <article key={row.youth.id} className="min-w-0 rounded-2xl border border-slate-200 p-3 dark:border-slate-700">
+        <button type="button" className="min-h-11 w-full break-words text-right text-base font-bold text-sky-800 underline decoration-sky-200 underline-offset-4 dark:text-sky-200" onClick={() => onOpenYouth(row.youth.id)}>{row.youth.name}</button>
+        <p className="text-xs leading-6 text-slate-600 dark:text-slate-300">{row.currentYear ? schoolYearLabel(row.currentYear) : 'فصل غير موثق'}{!row.active && ' · مؤرشف'}</p>
+        {row.absenceStreak >= 3 && <p className="mt-1 text-xs font-bold leading-6 text-rose-800 dark:text-rose-200">غياب متصل مسجل: {n(row.absenceStreak)} جمع</p>}
+        <dl className="my-3 grid grid-cols-4 gap-1 rounded-xl bg-slate-50 py-2 text-center dark:bg-slate-800/70">{statuses.map(item => <div key={item.key}><dt className={`text-xs leading-5 ${item.text}`}>{item.label}</dt><dd className="text-lg font-bold tabular-nums">{n(row[item.key])}</dd></div>)}</dl>
+        <dl className="grid grid-cols-2 gap-2 text-xs leading-6"><div><dt className="text-slate-600 dark:text-slate-300">الحضور المؤكد</dt><dd className="text-base font-bold tabular-nums">{rate(row.attendanceRate)}</dd></div><div><dt className="text-slate-600 dark:text-slate-300">اكتمال التسجيل</dt><dd className="text-base font-bold tabular-nums">{rate(row.recordingRate)}</dd></div></dl>
+        <p className="mt-2 text-xs leading-5 text-slate-600 dark:text-slate-300">{n(row.eligible)} فرص حضور مؤهلة في الفترة</p>
+      </article>)}</div>
+      <div className="hidden overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700 lg:block" tabIndex={0} role="region" aria-label="تقرير حضور المخدومين التفصيلي">
         <table className="w-full min-w-[700px] text-right text-sm">
           <caption className="sr-only">تقرير الحضور من {data.start} إلى {data.end} بعد تطبيق المرشحات. النسبة من جميع الفرص المؤهلة المحملة.</caption>
           <thead className="bg-slate-50 text-slate-700 dark:bg-slate-800 dark:text-slate-200"><tr>{['المخدوم / الفصل الحالي', 'حاضر', 'غائب', 'معتذر', 'غير مسجل', 'نسبة الحضور', 'اكتمال التسجيل'].map(label => <th key={label} scope="col" className="px-3 py-3 font-bold">{label}</th>)}</tr></thead>
