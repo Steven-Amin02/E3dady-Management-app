@@ -52,7 +52,7 @@ export function Header({ onOpenNotifications, onOpenPwaGuide, onNavigate, active
         {menuOpen && <div id="account-actions" className="absolute left-0 top-14 z-50 w-64 rounded-2xl border border-slate-200 bg-white p-2 shadow-lg dark:border-slate-700 dark:bg-slate-900" aria-label="إجراءات الحساب والخدمة">
           <button className="menu-action" aria-current={activeTab === 'analytics' ? 'page' : undefined} onClick={() => { setMenuOpen(false); onNavigate('analytics'); }}><BarChart3 className="w-5 h-5" />لوحة التحليلات</button>
           {isAdmin && <button className="menu-action" onClick={() => { setMenuOpen(false); onNavigate('servants'); }}><ShieldCheck className="w-5 h-5" />الخدام وحسابات الدخول</button>}
-          <button className="menu-action" onClick={() => { setMenuOpen(false); onOpenNotifications(); }}><Bell className="w-5 h-5" />اختبار إشعار الجهاز</button>
+          <button className="menu-action" onClick={() => { setMenuOpen(false); onOpenNotifications(); }}><Bell className="w-5 h-5" />التذكيرات اليومية</button>
           <button className="menu-action" onClick={() => { setMenuOpen(false); onOpenPwaGuide(); }}><Smartphone className="w-5 h-5" />إضافة للشاشة الرئيسية</button>
           <button disabled={busy} className="menu-action mt-1 border-t border-slate-200 text-red-700 dark:border-slate-700 dark:text-red-300" onClick={() => void exit()}><LogOut className="w-5 h-5" />{busy ? 'جارِ الخروج…' : 'تسجيل الخروج'}</button>
         </div>}

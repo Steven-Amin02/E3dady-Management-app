@@ -37,15 +37,31 @@ self.addEventListener('install', event => {
   event.waitUntil(warmShell().then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', event => { event.waitUntil(self.clients.claim()); });
+function notificationTarget(value) {
+  try {
+    const url = new URL(typeof value === 'string' ? value : '/?tab=followup', self.location.origin);
+    if (url.origin === self.location.origin && url.pathname === '/') return url.href;
+  } catch { /* Malformed or external links fall back to the application's follow-up page. */ }
+  return self.location.origin + '/?tab=followup';
+}
+self.addEventListener('push', event => {
+  let payload = {};
+  try { const value = event.data?.json(); if (value && typeof value === 'object') payload = value; } catch { /* Use the safe default reminder. */ }
+  const title = typeof payload.title === 'string' ? payload.title.slice(0, 100) : 'افتقاد اليوم 💙';
+  const body = typeof payload.body === 'string' ? payload.body.slice(0, 300) : 'افتح التطبيق للاطمئنان على مخدوميك وتسجيل متابعة اليوم.';
+  const tag = typeof payload.tag === 'string' && /^daily-followup-\d{4}-\d{2}-\d{2}$/.test(payload.tag) ? payload.tag : 'daily-followup';
+  event.waitUntil(self.registration.showNotification(title, { body, icon: '/icons/icon-192x192.png', badge: '/icons/icon-192x192.png',
+    dir: 'rtl', lang: 'ar', tag, renotify: false, data: { url: notificationTarget(payload.url) } }));
+});
 self.addEventListener('notificationclick', event => {
   event.notification.close();
-  const target = new URL(event.notification.data?.url || '/', self.location.origin).href;
-  event.waitUntil(clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
-    const existing = list.find(client => 'focus' in client);
+  const target = notificationTarget(event.notification.data?.url);
+  event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
+    const existing = list.find(client => 'focus' in client && new URL(client.url).origin === self.location.origin);
     if (existing) {
       return existing.focus().then(() => existing.navigate(target));
     }
-    return clients.openWindow(target);
+    return self.clients.openWindow(target);
   }));
 });
 self.addEventListener('fetch', event => {

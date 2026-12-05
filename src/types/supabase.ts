@@ -1,4 +1,5 @@
 import type { Attendance, Servant, Youth, ServiceSchedule, FollowUpLog, DailyFollowUpTask } from './database';
+import type { PushDelivery } from '@/lib/pushDelivery';
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
 type Shape<Row> = { [Key in keyof Row]: Row[Key] };
 type Table<Row> = { Row: Shape<Row>; Insert: Partial<Shape<Row>>; Update: Partial<Shape<Row>>; Relationships: [] };
@@ -22,6 +23,11 @@ export interface Database {
       record_follow_up: { Args: { p_operation_id: string; p_youth_id: string; p_method: string; p_outcome: string; p_notes: string; p_contacted_at: string }; Returns: Json };
       claim_daily_follow_up_task: { Args: { p_youth_id: string }; Returns: DailyFollowUpTask[] };
       promote_academic_year: { Args: Record<string, never>; Returns: Json };
+      get_push_settings: { Args: { p_endpoint?: string }; Returns: Json };
+      save_push_subscription: { Args: { p_subscription: Json }; Returns: undefined };
+      remove_push_subscription: { Args: { p_endpoint: string }; Returns: undefined };
+      claim_daily_push: { Args: { p_limit?: number }; Returns: PushDelivery[] };
+      finish_daily_push: { Args: { p_id: string; p_token: string; p_result: string }; Returns: boolean };
     };
     Enums: Record<string, never>;
     CompositeTypes: Record<string, never>;

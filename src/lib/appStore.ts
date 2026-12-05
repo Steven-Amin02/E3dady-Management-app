@@ -9,6 +9,7 @@ import { evaluateYouthPastoralRisk } from '@/lib/pastoralAnalytics';
 import { type DailyFollowUpCandidate, selectDailyFollowUpYouth } from '@/lib/followUpRotation';
 import { academicYearStart, dateDistance, dayOfWeek, precedingFriday, serviceDate, upcomingFriday, validDate } from '@/lib/serviceDate';
 import { recoveryLocation, passwordValidation, createRecoveryVerification, matchesRecovery, recoveryExpiredMessage } from '@/lib/authRecovery';
+import { disableDailyPush } from '@/lib/pushNotifications';
 
 // Register during module evaluation: waiting for React effects can miss the one-time SDK event.
 const recoveryVerification = createRecoveryVerification();
@@ -266,6 +267,9 @@ export function createAppStore() {
     async signOut() {
       const userId = data.userId;
       if (data.pendingOperations.length || Object.values(data.attendanceDrafts).some(d => Object.keys(d).length)) throw new Error('احفظ أو ألغِ المسودات والمحاولات المعلقة قبل تسجيل الخروج.');
+      // Remove this device's reminders while the current account can still authorize the removal.
+      // A notification/network failure must not prevent an otherwise valid sign-out.
+      await disableDailyPush().catch(() => {});
       const { error } = await requireClient().auth.signOut();
       if (error) throw error;
       if (userId) { await offlineStorage.remove(`${userId}/snapshot`); await offlineStorage.remove(`${userId}/drafts`); }

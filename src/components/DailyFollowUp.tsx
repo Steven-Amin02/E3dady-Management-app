@@ -5,7 +5,7 @@ import { formatDateArabic, schoolYearLabel } from "@/lib/utils";
 import { eligibleYouth } from "@/lib/attendanceModel";
 import { DailySingleFollowUpCard, YouthFollowUpActions } from "@/components/DailySingleFollowUpCard";
 import { MemberSparkline } from "@/components/MemberSparkline";
-import { ChevronLeft, Users } from "lucide-react";
+import { Bell, ChevronLeft, Users } from "lucide-react";
 
 interface DailyFollowUpProps {
   onOpenNotifications: () => void;
@@ -13,7 +13,7 @@ interface DailyFollowUpProps {
   onNavigateYouth?: (youthId: string) => void;
 }
 
-export function DailyFollowUp({ onNavigateAttendance, onNavigateYouth }: DailyFollowUpProps) {
+export function DailyFollowUp({ onOpenNotifications, onNavigateAttendance, onNavigateYouth }: DailyFollowUpProps) {
   const { currentServant, lastFridayDate, dailyFollowUpYouth, getAbsentAssignedYouth, allYouth, today, attendance } = useApp(state => ({
     currentServant: state.currentServant, lastFridayDate: state.lastFridayDate,
     dailyFollowUpYouth: state.dailyFollowUpYouth, getAbsentAssignedYouth: state.getAbsentAssignedYouth,
@@ -30,6 +30,7 @@ export function DailyFollowUp({ onNavigateAttendance, onNavigateYouth }: DailyFo
         <p className="text-sm font-bold text-sky-700 dark:text-sky-300">اليوم · {formatDateArabic(today)}</p>
         <h2 className="mt-1 text-xl font-black text-slate-900 dark:text-slate-100">ابدأ بافتقاد اليوم</h2>
         <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">تواصل، ثم سجّل ما حدث لمشاركة المتابعة مع فريق الخدمة.</p>
+        <button type="button" onClick={onOpenNotifications} className="mt-2 inline-flex min-h-11 items-center gap-2 text-sm font-bold text-sky-800 underline dark:text-sky-200"><Bell className="h-4 w-4" aria-hidden="true" />إعداد التذكير اليومي</button>
       </section>
 
       <DailySingleFollowUpCard key={(dailyFollowUpYouth?.youth.id ?? "none") + today} candidate={dailyFollowUpYouth} onOpenSharedAttendance={onNavigateAttendance} onNavigateYouth={onNavigateYouth} />
