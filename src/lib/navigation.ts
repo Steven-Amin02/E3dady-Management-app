@@ -1,4 +1,4 @@
-export const APP_TABS = ['followup', 'attendance', 'youth', 'schedule', 'birthdays', 'servants'] as const;
+export const APP_TABS = ['followup', 'attendance', 'youth', 'schedule', 'birthdays', 'analytics', 'servants'] as const;
 export type AppTab = typeof APP_TABS[number];
 
 export function parseAppTab(value: string | null): AppTab {

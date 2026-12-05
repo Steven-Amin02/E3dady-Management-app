@@ -1,6 +1,7 @@
 'use client';
 
 import { useApp } from '@/context/AppContext';
+import type { AppTab } from '@/lib/navigation';
 import {
   HeartHandshake,
   CalendarCheck,
@@ -10,7 +11,7 @@ import {
   Check
 } from 'lucide-react';
 
-export type TabType = 'followup' | 'attendance' | 'youth' | 'schedule' | 'birthdays' | 'servants';
+export type TabType = AppTab;
 
 interface BottomNavProps {
   activeTab: TabType;

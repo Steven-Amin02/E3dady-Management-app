@@ -16,6 +16,7 @@ const WeeklyAttendance = dynamic(() => import('@/components/SharedAttendanceTabl
 const YouthDirectory = dynamic(() => import('@/components/YouthDirectory').then(m => m.YouthDirectory));
 const ServiceScheduleView = dynamic(() => import('@/components/ServiceScheduleView').then(m => m.ServiceScheduleView));
 const Birthdays = dynamic(() => import('@/components/Birthdays').then(m => m.Birthdays), { loading: () => <p role="status" className="p-4">جارِ فتح أعياد الميلاد…</p> });
+const AnalyticsDashboard = dynamic(() => import('@/components/AnalyticsDashboard').then(m => m.AnalyticsDashboard), { loading: () => <p role="status" className="p-4">جارِ فتح لوحة التحليلات…</p> });
 const ServantsManager = dynamic(() => import('@/components/ServantsManager').then(m => m.ServantsManager));
 const NotificationModal = dynamic(() => import('@/components/NotificationModal').then(m => m.NotificationModal));
 const PwaGuideModal = dynamic(() => import('@/components/PwaGuideModal').then(m => m.PwaGuideModal));
@@ -28,6 +29,8 @@ function MainApp() {
   const [tabValue, setTabValue] = useUrlState('tab', 'followup', 'push');
   const [attendanceDate, setAttendanceDate] = useUrlState('attendanceDate', '');
   const [, setYouthId] = useUrlState('youthId', '');
+  const [, setBirthdayRange] = useUrlState('birthdayRange', '30');
+  const [, setBirthdaySearch] = useUrlState('birthdaySearch', '');
   const [, setDirectoryView] = useUrlState('directoryView', 'active');
   const [, setDirectorySearch] = useUrlState('directorySearch', '');
   const [, setDirectoryYear] = useUrlState('directoryYear', 'all');
@@ -118,6 +121,11 @@ function MainApp() {
           {activeTab === 'youth' && <YouthDirectory />}
           {activeTab === 'schedule' && <ServiceScheduleView />}
           {activeTab === 'birthdays' && <Birthdays onOpenYouth={youthId => { setYouthId(youthId); setActiveTab('youth'); }} onOpenDirectory={openBirthdayDirectory} />}
+          {activeTab === 'analytics' && <AnalyticsDashboard
+            onOpenYouth={youthId => { setYouthId(youthId); setActiveTab('youth'); }}
+            onOpenAttendance={date => { setAttendanceDate(date); setActiveTab('attendance'); }}
+            onOpenBirthdays={() => { setBirthdayRange('30'); setBirthdaySearch(''); setActiveTab('birthdays'); }}
+          />}
           {activeTab === 'servants' && <ServantsManager />}
         </div>
       </main>

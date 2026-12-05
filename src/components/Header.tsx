@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useApp } from '@/context/AppContext';
 import { CrossIcon } from '@/components/CrossIcon';
 import type { TabType } from '@/components/BottomNav';
-import { Bell, LogOut, Smartphone, MoreHorizontal, ShieldCheck, ChevronRight } from 'lucide-react';
+import { Bell, LogOut, Smartphone, MoreHorizontal, ShieldCheck, ChevronRight, BarChart3 } from 'lucide-react';
 import { uiError } from '@/lib/uiErrors';
 
 interface HeaderProps {
@@ -14,7 +14,7 @@ interface HeaderProps {
   activeTab: TabType;
   onReviewPending: () => void;
 }
-const titles: Record<TabType, string> = { followup: 'الافتقاد', attendance: 'الحضور', youth: 'المخدومون', schedule: 'ترتيبات الخدمة', birthdays: 'أعياد الميلاد', servants: 'إدارة الخدام' };
+const titles: Record<TabType, string> = { followup: 'الافتقاد', attendance: 'الحضور', youth: 'المخدومون', schedule: 'ترتيبات الخدمة', birthdays: 'أعياد الميلاد', analytics: 'لوحة التحليلات', servants: 'إدارة الخدام' };
 
 export function Header({ onOpenNotifications, onOpenPwaGuide, onNavigate, activeTab, onReviewPending }: HeaderProps) {
   const { currentServant, status, isAdmin, signOut, pendingOperations } = useApp(s => ({
@@ -25,7 +25,7 @@ export function Header({ onOpenNotifications, onOpenPwaGuide, onNavigate, active
   const [busy, setBusy] = useState(false);
   const menu = useRef<HTMLDivElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
-  const secondary = activeTab === 'servants';
+  const secondary = activeTab === 'servants' || activeTab === 'analytics';
   useEffect(() => {
     if (!menuOpen) return;
     const outside = (event: PointerEvent) => { if (event.target instanceof Node && !menu.current?.contains(event.target)) setMenuOpen(false); };
@@ -50,6 +50,7 @@ export function Header({ onOpenNotifications, onOpenPwaGuide, onNavigate, active
       <div ref={menu} className="relative shrink-0">
         <button ref={menuButton} className="min-h-11 min-w-11 grid place-items-center rounded-xl border border-slate-200 dark:border-slate-700" aria-label="المزيد" aria-controls="account-actions" aria-expanded={menuOpen} onClick={() => setMenuOpen(value => !value)}><MoreHorizontal className="w-5 h-5" /></button>
         {menuOpen && <div id="account-actions" className="absolute left-0 top-14 z-50 w-64 rounded-2xl border border-slate-200 bg-white p-2 shadow-lg dark:border-slate-700 dark:bg-slate-900" aria-label="إجراءات الحساب والخدمة">
+          <button className="menu-action" aria-current={activeTab === 'analytics' ? 'page' : undefined} onClick={() => { setMenuOpen(false); onNavigate('analytics'); }}><BarChart3 className="w-5 h-5" />لوحة التحليلات</button>
           {isAdmin && <button className="menu-action" onClick={() => { setMenuOpen(false); onNavigate('servants'); }}><ShieldCheck className="w-5 h-5" />الخدام وحسابات الدخول</button>}
           <button className="menu-action" onClick={() => { setMenuOpen(false); onOpenNotifications(); }}><Bell className="w-5 h-5" />اختبار إشعار الجهاز</button>
           <button className="menu-action" onClick={() => { setMenuOpen(false); onOpenPwaGuide(); }}><Smartphone className="w-5 h-5" />إضافة للشاشة الرئيسية</button>
